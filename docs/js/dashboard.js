@@ -37,6 +37,18 @@ document.addEventListener('click', (e) => {
 });
 
 document.addEventListener('click', (e) => {
+  const chatCard = e.target.closest('[data-chat-id]');
+  if (chatCard) {
+    openChat(Number(chatCard.dataset.chatId));
+    return;
+  }
+
+  const planBtn = e.target.closest('[data-plan-id]');
+  if (planBtn && !planBtn.disabled) {
+    openInstapayModal(String(planBtn.dataset.planId));
+    return;
+  }
+
   const btn = e.target.closest('[data-action]');
   if (!btn) return;
   const action = btn.dataset.action;
@@ -439,7 +451,7 @@ async function loadConversations(silent = false) {
     }
 
     list.innerHTML = convs.map(c => `
-      <div onclick="openChat(${c.chat_id})" style="padding: 12px; border-radius: var(--radius-sm); border: 1px solid ${activeChatId == c.chat_id ? 'var(--primary)' : 'var(--card-border)'}; background: ${activeChatId == c.chat_id ? 'var(--primary-light)' : '#ffffff'}; cursor: pointer; transition: all 0.16s;">
+      <div data-chat-id="${Number(c.chat_id)}" style="padding: 12px; border-radius: var(--radius-sm); border: 1px solid ${activeChatId == c.chat_id ? 'var(--primary)' : 'var(--card-border)'}; background: ${activeChatId == c.chat_id ? 'var(--primary-light)' : '#ffffff'}; cursor: pointer; transition: all 0.16s;">
         <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px;">
           <strong style="font-size: 13.5px;">${escapeHtml(c.item_name)}</strong>
           <div style="display: flex; align-items: center; gap: 6px;">
@@ -773,7 +785,7 @@ function renderBillingPlans() {
     } else if (hasPending && subInfo.pendingRequest.plan_id === plan.id) {
       btnHtml = `<button class="btn btn-soft" style="width: 100%; padding: 11px;" disabled>طلبك قيد المراجعة</button>`;
     } else {
-      btnHtml = `<button onclick="openInstapayModal('${plan.id}')" class="btn btn-primary" style="width: 100%; padding: 11px;" ${hasPending ? 'disabled' : ''}>الدفع عبر إنستا باي</button>`;
+      btnHtml = `<button type="button" data-plan-id="${escapeHtml(plan.id)}" class="btn btn-primary" style="width: 100%; padding: 11px;" ${hasPending ? 'disabled' : ''}>الدفع عبر إنستا باي</button>`;
     }
 
     return `
