@@ -1,0 +1,16 @@
+{
+  "name": "واجد | Waged",
+  "short_name": "واجد",
+  "description": "منصة التواصل الفوري والآمن وحماية المقتنيات عبر رموز QR الذكية",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#2563eb",
+  "icons": [
+    {
+      "src": "logo.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ]
+}

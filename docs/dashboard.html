@@ -1,0 +1,275 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#2563eb">
+  <title>لوحة التحكم — واجد</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" type="image/svg+xml" href="logo.svg">
+  <script src="js/lucide.min.js"></script>
+  <script src="js/qrcode.min.js"></script>
+  <script src="js/config.js"></script>
+  <script src="js/api.js"></script>
+  <script src="js/theme.js"></script>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+
+  <nav class="navbar">
+    <div class="container nav-container">
+      <a href="index.html" class="logo">
+        <div class="logo-icon-wrap"><img src="logo.svg" alt="شعار واجد"></div>
+        <span>واجد <small class="mono" style="font-size: 13px; color: var(--text-muted); font-weight: 500;">Waged</small></span>
+      </a>
+      <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
+        <a href="admin.html" id="adminConsoleLink" class="btn btn-soft btn-sm" style="display: none;">
+          <i data-lucide="shield-check"></i><span>لوحة التفعيل</span>
+        </a>
+        <span class="badge badge-primary nav-hide-mobile" id="userPlanBadge">الباقة المجانية</span>
+        <span id="userNameBadge" class="nav-hide-mobile" style="font-weight: 600; font-size: 13.5px; color: var(--text-secondary);"></span>
+        <button onclick="handleLogout()" class="btn btn-outline btn-sm">
+          <i data-lucide="log-out"></i><span class="nav-hide-mobile">خروج</span>
+        </button>
+      </div>
+    </div>
+  </nav>
+
+  <div class="container" style="padding-top: 22px; padding-bottom: 64px;">
+
+    <div class="dash-header">
+      <div>
+        <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
+          <h1 style="font-size: 25px; font-weight: 700;">لوحة التحكم</h1>
+          <span id="tgConnectedPill" style="display: none;"></span>
+        </div>
+        <p style="color: var(--text-muted); font-size: 13.5px;">أنشئ رموزك واطبعها وتابع المحادثات بسهولة</p>
+      </div>
+      <button class="btn btn-primary" onclick="openCreateModal()">
+        <i data-lucide="plus"></i><span>إنشاء رمز QR جديد</span>
+      </button>
+    </div>
+
+    <div class="tg-strip" id="expiredAlertBanner" style="display: none; background: var(--danger-light); border-color: #fecaca;">
+      <div style="display: flex; align-items: center; gap: 12px;">
+        <div class="stat-icon" style="background: #ffffff; color: var(--danger);"><i data-lucide="alert-triangle"></i></div>
+        <div>
+          <strong style="font-size: 14px; color: var(--danger);">انتهت مدة اشتراكك وتم قفل المزايا المدفوعة</strong>
+          <div style="font-size: 12.5px; color: var(--text-secondary);" id="expiredAlertText"></div>
+        </div>
+      </div>
+      <button type="button" class="btn btn-danger btn-sm" onclick="showDashboardTab('billing')">
+        <i data-lucide="credit-card"></i><span>تجديد الاشتراك الآن</span>
+      </button>
+    </div>
+
+    <div class="tg-strip" id="telegramBanner" style="display: none;">
+      <div style="display: flex; align-items: center; gap: 12px;">
+        <div class="stat-icon" style="background: #ffffff; color: var(--primary);"><i data-lucide="send"></i></div>
+        <div>
+          <strong style="font-size: 14px;">اربط تليجرام لاستقبال التنبيهات الفورية</strong>
+          <div style="font-size: 12.5px; color: var(--text-muted);">يصلك إشعار مباشر برابط الخريطة بمجرد أن يمسح أي شخص رمزك.</div>
+        </div>
+      </div>
+      <div id="tgActionContainer" style="display: flex; gap: 8px; flex-wrap: wrap;"></div>
+    </div>
+
+    <div class="stats-row">
+      <div class="stat-chip">
+        <div><div class="stat-label">رموز الـ QR</div><div class="stat-value" id="statItems">0 / 2</div></div>
+        <div class="stat-icon"><i data-lucide="qr-code"></i></div>
+      </div>
+      <div class="stat-chip">
+        <div><div class="stat-label">مرات المسح</div><div class="stat-value" id="statScans">0</div></div>
+        <div class="stat-icon"><i data-lucide="radio"></i></div>
+      </div>
+      <div class="stat-chip">
+        <div><div class="stat-label">المحادثات</div><div class="stat-value" id="statChats">0</div></div>
+        <div class="stat-icon"><i data-lucide="message-square"></i></div>
+      </div>
+    </div>
+
+    <div class="segmented-tabs">
+      <button type="button" class="seg-btn active" id="tabItemsBtn" onclick="showDashboardTab('items')"><i data-lucide="qr-code"></i><span>أغراضي ورموزي</span></button>
+      <button type="button" class="seg-btn" id="tabInboxBtn" onclick="showDashboardTab('inbox')"><i data-lucide="message-square"></i><span>المحادثات (<span id="inboxBadge">0</span>)</span></button>
+      <button type="button" class="seg-btn" id="tabBillingBtn" onclick="showDashboardTab('billing')"><i data-lucide="credit-card"></i><span>الاشتراك</span></button>
+      <button type="button" class="seg-btn" id="tabSettingsBtn" onclick="showDashboardTab('settings')"><i data-lucide="settings"></i><span>الإعدادات</span></button>
+    </div>
+
+    <div id="itemsSection">
+      <div class="items-grid" id="itemsGrid"><div style="grid-column: 1/-1; text-align: center; padding: 48px; color: var(--text-muted);">جاري تحميل أغراضك...</div></div>
+    </div>
+
+    <div id="inboxSection" style="display: none;">
+      <div style="display: grid; grid-template-columns: 320px 1fr; gap: 18px;" id="inboxLayout">
+        <div class="card" style="padding: 14px; overflow-y: auto; max-height: 68vh;">
+          <h3 style="font-size: 14.5px; font-weight: 700; margin-bottom: 12px;">المحادثات الواردة</h3>
+          <div id="conversationsList" style="display: flex; flex-direction: column; gap: 8px;"></div>
+        </div>
+        <div class="card" style="padding: 0; display: flex; flex-direction: column; overflow: hidden; height: 68vh;">
+          <div style="padding: 14px 18px; border-bottom: 1px solid var(--card-border); background: var(--bg-subtle); display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap;">
+            <div>
+              <h3 id="activeChatTitle" style="font-size: 15px; font-weight: 700;">اختر محادثة من القائمة</h3>
+              <p id="activeChatSub" style="font-size: 12px; color: var(--text-muted);">تواصل آمن ومجهول</p>
+            </div>
+            <div id="activeChatActions" style="display: flex; gap: 8px; align-items: center;"></div>
+          </div>
+          <div class="chat-messages" id="dashChatMessages"><div style="text-align: center; color: var(--text-muted); margin: auto; font-size: 13.5px;">اختر محادثة من القائمة للرد المباشر على الزائر</div></div>
+          <form id="dashChatForm" class="chat-input-area" style="display: none;" onsubmit="handleDashSendMessage(event)">
+            <input type="text" class="chat-input" id="dashChatInput" placeholder="اكتب ردك هنا..." required autocomplete="off">
+            <button type="submit" class="btn btn-primary" style="border-radius: 999px; padding: 9px 18px;"><i data-lucide="send"></i><span>إرسال</span></button>
+          </form>
+        </div>
+      </div>
+    </div>
+
+    <div id="billingSection" style="display: none;">
+      <div id="pendingPaymentBanner" class="tg-strip" style="display: none; background: var(--warning-light); border-color: #fde68a;"></div>
+      <div class="card" style="margin-bottom: 20px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 14px;">
+        <div>
+          <span class="badge badge-success" style="margin-bottom: 6px;">باقتك الحالية</span>
+          <h2 style="font-size: 21px; font-weight: 700;" id="billingCurrentPlanName">الباقة المجانية</h2>
+          <p style="color: var(--text-muted); font-size: 13px;" id="billingUsageText">الاستخدام: 0 من 2 رموز</p>
+        </div>
+        <div style="display: flex; gap: 10px; align-items: center; flex-wrap: wrap;">
+          <select id="billingCycleSelect" class="form-control" style="width: auto;" onchange="renderBillingPlans()">
+            <option value="monthly">دفع شهري</option>
+            <option value="yearly">دفع سنوي (وفر 20%)</option>
+          </select>
+          <span class="badge badge-primary" style="padding: 8px 14px;"><i data-lucide="send"></i><span>الدفع عبر InstaPay</span></span>
+        </div>
+      </div>
+      <div class="pricing-grid" id="billingPlansGrid"></div>
+      <div class="card" style="margin-top: 22px;">
+        <h3 style="font-size: 16px; font-weight: 700; margin-bottom: 12px;">طلبات التفعيل والفواتير</h3>
+        <div id="invoicesList" style="font-size: 13px; color: var(--text-muted);">لا توجد طلبات سابقة.</div>
+      </div>
+    </div>
+
+    <div id="settingsSection" style="display: none;">
+      <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 18px;">
+        <div class="card">
+          <h3 style="font-size: 16.5px; font-weight: 700; margin-bottom: 16px; display: flex; align-items: center; gap: 8px;"><i data-lucide="user"></i><span>بيانات الحساب</span></h3>
+          <form onsubmit="handleUpdateProfile(event)">
+            <div class="form-group"><label class="form-label">الاسم بالكامل</label><input type="text" class="form-control" id="settingsName" required></div>
+            <div class="form-group"><label class="form-label">البريد الإلكتروني</label><input type="email" class="form-control" id="settingsEmail" disabled style="background: var(--bg-subtle); color: var(--text-muted);"></div>
+            <div class="form-group"><label class="form-label">رقم الهاتف (سري ولا يظهر لأحد)</label><input type="tel" class="form-control" id="settingsPhone" placeholder="01xxxxxxxxx"></div>
+            <button type="submit" class="btn btn-primary btn-sm">حفظ البيانات</button>
+          </form>
+        </div>
+        <div class="card">
+          <h3 style="font-size: 16.5px; font-weight: 700; margin-bottom: 16px; display: flex; align-items: center; gap: 8px;"><i data-lucide="lock"></i><span>تغيير كلمة المرور</span></h3>
+          <form onsubmit="handleChangePassword(event)">
+            <div class="form-group"><label class="form-label">كلمة المرور الحالية</label><input type="password" class="form-control" id="currentPassInput" required></div>
+            <div class="form-group"><label class="form-label">كلمة المرور الجديدة</label><input type="password" class="form-control" id="newPassInput" required minlength="6"></div>
+            <button type="submit" class="btn btn-outline btn-sm">تحديث كلمة المرور</button>
+          </form>
+        </div>
+        <div class="card">
+          <h3 style="font-size: 16.5px; font-weight: 700; margin-bottom: 10px; display: flex; align-items: center; gap: 8px;"><i data-lucide="send"></i><span>إعدادات تليجرام</span></h3>
+          <p style="font-size: 13px; color: var(--text-muted); margin-bottom: 14px;" id="settingsTgInfo">أدر إعدادات التنبيهات الفورية.</p>
+          <div style="display: flex; gap: 8px; flex-wrap: wrap;" id="settingsTgActions"></div>
+        </div>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- Create / Edit Item Modal -->
+  <div class="modal-overlay" id="createModal">
+    <div class="modal">
+      <div class="modal-header">
+        <h3 style="font-size: 17.5px; font-weight: 700;" id="itemModalTitle">إنشاء رمز QR جديد</h3>
+        <button class="modal-close" onclick="closeCreateModal()"><i data-lucide="x"></i></button>
+      </div>
+      <form onsubmit="handleSaveItem(event)">
+        <input type="hidden" id="editItemId" value="">
+        <input type="hidden" id="itemCategory" value="car">
+        <div class="form-group">
+          <label class="form-label">اختر نوع الغرض</label>
+          <div class="cat-picker" id="catPicker">
+            <button type="button" class="cat-option active" data-cat="car" onclick="selectCategory('car')"><i data-lucide="car"></i><span>سيارة</span></button>
+            <button type="button" class="cat-option" data-cat="laptop" onclick="selectCategory('laptop')"><i data-lucide="laptop"></i><span>لابتوب</span></button>
+            <button type="button" class="cat-option" data-cat="bag" onclick="selectCategory('bag')"><i data-lucide="briefcase"></i><span>حقيبة</span></button>
+            <button type="button" class="cat-option" data-cat="keys" onclick="selectCategory('keys')"><i data-lucide="key-round"></i><span>مفاتيح</span></button>
+            <button type="button" class="cat-option" data-cat="pet" onclick="selectCategory('pet')"><i data-lucide="tag"></i><span>أليف</span></button>
+            <button type="button" class="cat-option" data-cat="other" onclick="selectCategory('other')"><i data-lucide="package"></i><span>غرض آخر</span></button>
+          </div>
+        </div>
+        <div class="form-group"><label class="form-label">اسم الغرض</label><input type="text" class="form-control" id="itemName" required placeholder="مثال: عربيتي كيا سيراتو"></div>
+        <div class="form-group" id="itemStatusGroup" style="display: none;"><label class="form-label">حالة الغرض</label><select class="form-control" id="itemStatusSelect"><option value="active">نشط</option><option value="lost">مفقود (تنبيه عاجل)</option><option value="disabled">معطل مؤقتاً</option></select></div>
+        <div class="form-group"><label class="form-label">الرسالة الظاهرة عند المسح</label><textarea class="form-control" id="itemMessage"></textarea></div>
+        <div class="form-group" style="display: flex; align-items: center; gap: 10px;"><input type="checkbox" id="itemReqLocation" checked style="width: 17px; height: 17px;"><label for="itemReqLocation" style="font-weight: 500; font-size: 13px; cursor: pointer;">إتاحة إرسال الموقع الجغرافي (GPS) عند المسح</label></div>
+        <button type="submit" class="btn btn-primary" style="width: 100%; padding: 12px;" id="createItemBtn">حفظ رمز الـ QR</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Telegram Modal -->
+  <div class="modal-overlay" id="tgModal">
+    <div class="modal">
+      <div class="modal-header">
+        <h3 style="font-size: 17.5px; font-weight: 700;">ربط إشعارات تليجرام</h3>
+        <button class="modal-close" onclick="closeTgModal()"><i data-lucide="x"></i></button>
+      </div>
+      <div id="tgAutoBox" style="display: none; margin-bottom: 18px; padding: 14px; border-radius: 12px; background: var(--primary-light); border: 1px solid var(--primary-border);">
+        <div style="font-weight: 700; font-size: 14px; margin-bottom: 6px;">الربط التلقائي بضغطة واحدة</div>
+        <a id="tgDeepLinkBtn" href="#" target="_blank" rel="noopener" class="btn btn-primary btn-sm" style="width: 100%;"><i data-lucide="send"></i><span>فتح بوت واجد والربط التلقائي</span></a>
+      </div>
+      <div style="font-size: 13px; color: var(--text-secondary); margin-bottom: 14px;">أدخل معرفك الرقمي من بوت <a href="https://t.me/userinfobot" target="_blank" rel="noopener" style="color: var(--primary); text-decoration: underline;">@userinfobot</a>:</div>
+      <form onsubmit="handleSaveTgChatId(event)">
+        <div class="form-group"><label class="form-label">Telegram Chat ID</label><input type="text" class="form-control" id="tgChatIdInput" required placeholder="مثال: 123456789"></div>
+        <div style="display: flex; gap: 10px;"><button type="submit" class="btn btn-primary btn-sm" style="flex: 1;">حفظ والربط</button><button type="button" class="btn btn-outline btn-sm" onclick="closeTgModal()">إلغاء</button></div>
+      </form>
+    </div>
+  </div>
+
+  <!-- InstaPay Modal -->
+  <div class="modal-overlay" id="instapayModal">
+    <div class="modal">
+      <div class="modal-header">
+        <h3 style="font-size: 17.5px; font-weight: 700;">الدفع عبر إنستا باي (InstaPay)</h3>
+        <button class="modal-close" onclick="closeInstapayModal()"><i data-lucide="x"></i></button>
+      </div>
+      <div style="background: var(--bg-subtle); border: 1px solid var(--card-border); border-radius: var(--radius-md); padding: 14px; margin-bottom: 16px;">
+        <div style="display: flex; justify-content: space-between; font-size: 13.5px; margin-bottom: 6px;"><span style="color: var(--text-muted);">الباقة:</span><strong id="ipPlanName">-</strong></div>
+        <div style="display: flex; justify-content: space-between; font-size: 13.5px; margin-bottom: 10px;"><span style="color: var(--text-muted);">المبلغ المطلوب:</span><strong id="ipAmount" style="color: var(--primary); font-size: 16px;">-</strong></div>
+        <div style="padding-top: 10px; border-top: 1px solid var(--card-border);">
+          <div style="font-size: 12px; color: var(--text-muted); margin-bottom: 6px;">رقم إنستا باي للتحويل عليه:</div>
+          <div style="display: flex; align-items: center; justify-content: space-between; background: #ffffff; border: 1px solid var(--primary-border); border-radius: 10px; padding: 10px 12px;">
+            <strong class="mono" id="ipTargetNumber" style="font-size: 17px; color: var(--primary);">01557527365</strong>
+            <button type="button" class="btn btn-soft btn-sm" onclick="copyInstapayNumber()"><i data-lucide="copy"></i><span>نسخ الرقم</span></button>
+          </div>
+        </div>
+      </div>
+      <div style="font-size: 12.5px; color: var(--text-secondary); margin-bottom: 14px;">بعد تحويل المبلغ عبر InstaPay، أدخل بيانات التحويل أدناه. سيتم التأكد وتفعيل حسابك خلال <strong>24 ساعة</strong>.</div>
+      <form onsubmit="handleSubmitInstapay(event)">
+        <input type="hidden" id="ipPlanId" value=""><input type="hidden" id="ipBillingCycle" value="monthly">
+        <div class="form-group"><label class="form-label">رقم الهاتف أو حساب إنستا باي المحول منه</label><input type="text" class="form-control" id="ipSenderAccount" required placeholder="مثال: 010xxxxxxxx أو name@instapay"></div>
+        <div class="form-group"><label class="form-label">ملاحظات التحويل (اختياري)</label><input type="text" class="form-control" id="ipReferenceNote"></div>
+        <div style="display: flex; gap: 10px;"><button type="submit" class="btn btn-primary" id="ipSubmitBtn" style="flex: 1;"><i data-lucide="send"></i><span>إرسال إشعار التحويل</span></button><button type="button" class="btn btn-outline" onclick="closeInstapayModal()">إلغاء</button></div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Scans Modal -->
+  <div class="modal-overlay" id="scansModal">
+    <div class="modal" style="max-width: 600px;">
+      <div class="modal-header"><h3 style="font-size: 17.5px; font-weight: 700;" id="scansModalTitle">سجل المسح والمواقع</h3><button class="modal-close" onclick="closeScansModal()"><i data-lucide="x"></i></button></div>
+      <div id="scansModalContent" style="max-height: 60vh; overflow-y: auto;"></div>
+    </div>
+  </div>
+
+  <!-- Confirm Modal -->
+  <div class="modal-overlay" id="confirmModal">
+    <div class="modal" style="max-width: 400px; text-align: center;">
+      <h3 style="font-size: 17px; font-weight: 700; margin-bottom: 6px;" id="confirmTitle">تأكيد الإجراء</h3>
+      <p style="font-size: 13.5px; color: var(--text-muted); margin-bottom: 20px;" id="confirmText"></p>
+      <div style="display: flex; gap: 10px;"><button class="btn btn-danger btn-sm" id="confirmYesBtn" style="flex: 1;">تأكيد</button><button class="btn btn-outline btn-sm" onclick="closeConfirmModal()" style="flex: 1;">إلغاء</button></div>
+    </div>
+  </div>
+
+  <div class="toast-container" id="toastContainer"></div>
+  <script src="js/dashboard.js"></script>
+</body>
+</html>
