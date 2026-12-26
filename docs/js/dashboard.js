@@ -180,12 +180,14 @@ function updateTelegramUI(user) {
   const autoBox = document.getElementById('tgAutoBox');
   const deepLinkBtn = document.getElementById('tgDeepLinkBtn');
 
+  const safeTgLink = window.safeTelegramUrl(user.telegramDeepLink);
   if (autoBox && deepLinkBtn) {
-    if (user.telegramDeepLink) {
+    if (safeTgLink) {
       autoBox.style.display = 'block';
-      deepLinkBtn.href = user.telegramDeepLink;
+      deepLinkBtn.href = safeTgLink;
     } else {
       autoBox.style.display = 'none';
+      deepLinkBtn.removeAttribute('href');
     }
   }
 
@@ -220,8 +222,8 @@ function updateTelegramUI(user) {
     if (pill) pill.style.display = 'none';
     if (banner) banner.style.display = 'flex';
     if (actionContainer) {
-      actionContainer.innerHTML = user.telegramDeepLink
-        ? `<a href="${user.telegramDeepLink}" target="_blank" rel="noopener" class="btn btn-primary btn-sm"><i data-lucide="send"></i><span>ربط تلقائي الآن</span></a>
+      actionContainer.innerHTML = safeTgLink
+        ? `<a href="${safeTgLink}" target="_blank" rel="noopener noreferrer" class="btn btn-primary btn-sm"><i data-lucide="send"></i><span>ربط تلقائي الآن</span></a>
            <button type="button" class="btn btn-outline btn-sm" onclick="openTgModal()">ربط برقم ID</button>`
         : `<button type="button" class="btn btn-primary btn-sm" onclick="openTgModal()"><i data-lucide="settings"></i><span>ربط تليجرام</span></button>`;
     }
@@ -338,7 +340,7 @@ async function loadItems() {
             </div>
 
             <div class="item-qr-frame">
-              <img src="${item.qrDataUrl || ''}" alt="QR Code">
+              <img src="${window.safeQrDataUrl(item.qrDataUrl)}" alt="QR Code">
               <div class="item-qr-code-text">${escapeHtml(item.public_code)}</div>
             </div>
           </div>
@@ -479,11 +481,11 @@ async function openChat(chatId) {
 
     const actionsEl = document.getElementById('activeChatActions');
     let actionsHtml = '';
-    if (data.scanLocation && data.scanLocation.lat && data.scanLocation.lng) {
-      const mapUrl = `https://www.google.com/maps?q=${data.scanLocation.lat},${data.scanLocation.lng}`;
-      actionsHtml += `<a href="${mapUrl}" target="_blank" rel="noopener" class="btn btn-soft btn-sm"><i data-lucide="map-pin"></i><span>موقع المسح</span></a>`;
+    const scanMapUrl = data.scanLocation ? window.safeMapsUrl(data.scanLocation.lat, data.scanLocation.lng) : '';
+    if (scanMapUrl) {
+      actionsHtml += `<a href="${scanMapUrl}" target="_blank" rel="noopener noreferrer" class="btn btn-soft btn-sm"><i data-lucide="map-pin"></i><span>موقع المسح</span></a>`;
     }
-    actionsHtml += `<button type="button" class="btn btn-outline btn-sm" style="color: var(--danger);" onclick="deleteActiveChat(${activeChatId})"><i data-lucide="trash-2"></i><span>حذف</span></button>`;
+    actionsHtml += `<button type="button" class="btn btn-outline btn-sm" style="color: var(--danger);" onclick="deleteActiveChat(${Number(activeChatId)})"><i data-lucide="trash-2"></i><span>حذف</span></button>`;
     actionsEl.innerHTML = actionsHtml;
     refreshIcons(actionsEl);
 
@@ -554,13 +556,13 @@ function appendChatMessage(msg, autoScroll = true) {
   else if (msg.sender_type === 'scanner') bubbleClass = 'msg-scanner';
 
   let locationHtml = '';
-  if (msg.lat !== '' && msg.lng !== '' && msg.lat !== null && msg.lng !== null && msg.lat !== undefined && msg.lng !== undefined) {
-    const mapUrl = `https://www.google.com/maps?q=${msg.lat},${msg.lng}`;
+  const mapUrl = window.safeMapsUrl(msg.lat, msg.lng);
+  if (mapUrl) {
     locationHtml = `
       <div class="msg-location-card">
         <i data-lucide="map-pin" style="width: 14px; height: 14px;"></i>
         <strong>الموقع:</strong>
-        <a href="${mapUrl}" target="_blank" rel="noopener" style="text-decoration: underline;">
+        <a href="${mapUrl}" target="_blank" rel="noopener noreferrer" style="text-decoration: underline;">
           عرض على Google Maps
         </a>
       </div>
@@ -985,12 +987,12 @@ async function viewScans(itemId, itemName) {
       <div style="display: flex; flex-direction: column; gap: 10px;">
         ${scans.map(s => {
           let mapHtml = '<span style="color: var(--text-muted); font-size: 12px;">بدون إحداثيات</span>';
-          if (s.latitude !== '' && s.longitude !== '' && s.latitude !== null && s.longitude !== null) {
+          const url = window.safeMapsUrl(s.latitude, s.longitude);
+          if (url) {
             const lat = Number(s.latitude);
             const lng = Number(s.longitude);
-            const url = `https://www.google.com/maps?q=${lat},${lng}`;
             mapHtml = `
-              <a href="${url}" target="_blank" rel="noopener" class="btn btn-soft btn-sm" style="font-size: 12px; padding: 5px 12px;">
+              <a href="${url}" target="_blank" rel="noopener noreferrer" class="btn btn-soft btn-sm" style="font-size: 12px; padding: 5px 12px;">
                 <i data-lucide="map-pin"></i>
                 <span>الخريطة (${lat.toFixed(4)}, ${lng.toFixed(4)})</span>
               </a>
@@ -1024,15 +1026,21 @@ function copyScanLink(url) {
 }
 
 function downloadQr(dataUrl, name) {
-  if (!dataUrl) return showToast('صورة QR غير جاهزة بعد', 'error');
+  const safeUrl = window.safeQrDataUrl(dataUrl);
+  if (!safeUrl) return showToast('صورة QR غير جاهزة بعد', 'error');
   const a = document.createElement('a');
-  a.href = dataUrl;
+  a.href = safeUrl;
   a.download = `QR_واجد_${name}.png`;
   a.click();
 }
 
-function handleLogout() {
+async function handleLogout() {
   stopSmartPolling();
+  try {
+    if (window.getWagedToken()) {
+      await window.wagedApi('auth_logout');
+    }
+  } catch (e) {}
   window.setWagedToken('');
   try { localStorage.removeItem('waged_user'); } catch (e) {}
   window.location.href = 'login.html';

@@ -6,6 +6,51 @@ let adminPollTimer = null;
 let searchTimer = null;
 let subSearchTimer = null;
 
+// In-memory caches so button clicks look up records by numeric ID only (zero inline JS strings / zero Stored XSS)
+let cachedRequests = [];
+let cachedSubscriptions = [];
+let cachedUsers = [];
+let cachedAdmins = [];
+
+const PLAN_LABELS = {
+  free: 'المجانية',
+  pro: 'الاحترافية (Pro)',
+  business: 'الأعمال (Business)'
+};
+
+document.addEventListener('click', (e) => {
+  const btn = e.target.closest('[data-admin-action]');
+  if (!btn) return;
+  const action = btn.dataset.adminAction;
+  const id = Number(btn.dataset.id);
+
+  if (action === 'approve-req' || action === 'reject-req') {
+    const req = cachedRequests.find(r => Number(r.id) === id);
+    if (!req) return;
+    openReviewModal(req.id, action === 'approve-req' ? 'approve' : 'reject', req.user_name, PLAN_LABELS[req.plan_id] || req.plan_id);
+  } else if (action === 'quick-extend') {
+    const sub = cachedSubscriptions.find(s => Number(s.id) === id);
+    if (!sub) return;
+    quickExtendUser(sub.id, 30, sub.plan_id);
+  } else if (action === 'open-extend') {
+    const sub = cachedSubscriptions.find(s => Number(s.id) === id);
+    if (!sub) return;
+    openExtendModal(sub.id, sub.name, sub.plan_id, (sub.timing && sub.timing.remainingLabel) || '');
+  } else if (action === 'expire-now') {
+    const sub = cachedSubscriptions.find(s => Number(s.id) === id);
+    if (!sub) return;
+    expireUserNow(sub.id, sub.name);
+  } else if (action === 'edit-plan') {
+    const u = cachedUsers.find(x => Number(x.id) === id);
+    if (!u) return;
+    openManualPlanModal(u.id, u.name, u.plan_id || 'free');
+  } else if (action === 'revoke-admin') {
+    const a = cachedAdmins.find(x => Number(x.id) === id);
+    if (!a) return;
+    revokeAdmin(a.id, a.email);
+  }
+});
+
 function showToast(msg, type = 'info') {
   const container = document.getElementById('toastContainer');
   if (!container) return;
@@ -102,8 +147,13 @@ async function handleAdminLogin(e) {
   }
 }
 
-function handleAdminLogout() {
+async function handleAdminLogout() {
   stopAdminPolling();
+  try {
+    if (window.getWagedToken()) {
+      await window.wagedApi('auth_logout');
+    }
+  } catch (e) {}
   window.setWagedToken('');
   window.location.reload();
 }
@@ -178,13 +228,14 @@ async function loadRequests(status = 'pending', silent = false) {
   try {
     const data = await window.wagedApi('admin_requests', { status });
     const requests = data.requests || [];
+    cachedRequests = requests;
 
     if (!requests.length) {
       list.innerHTML = '<div class="card" style="text-align: center; color: var(--text-muted); padding: 36px;">لا توجد طلبات في هذا التصنيف.</div>';
       return;
     }
 
-    const planNames = { free: 'المجانية', pro: 'الاحترافية (Pro)', business: 'الأعمال (Business)' };
+    const planNames = PLAN_LABELS;
     const statusBadge = {
       pending: '<span class="badge badge-warning">قيد المراجعة</span>',
       approved: '<span class="badge badge-success">تم التفعيل</span>',
@@ -201,7 +252,7 @@ async function loadRequests(status = 'pending', silent = false) {
           </div>
           <div style="font-size: 13px; color: var(--text-secondary); display: flex; gap: 14px; flex-wrap: wrap;">
             <span>البريد: <span class="mono">${escapeHtml(r.user_email)}</span></span>
-            <span>المبلغ: <strong>${r.amount} ${escapeHtml(r.currency)}</strong></span>
+            <span>المبلغ: <strong>${escapeHtml(r.amount)} ${escapeHtml(r.currency)}</strong></span>
             <span>حساب/رقم المحول: <strong class="mono">${escapeHtml(r.sender_account)}</strong></span>
           </div>
           ${r.reference_note ? `<div style="font-size: 12.5px; color: var(--text-muted); margin-top: 4px;">ملاحظة المستخدم: ${escapeHtml(r.reference_note)}</div>` : ''}
@@ -211,11 +262,11 @@ async function loadRequests(status = 'pending', silent = false) {
 
         <div style="display: flex; gap: 8px; align-items: center;">
           ${r.status === 'pending' ? `
-            <button type="button" class="btn btn-primary btn-sm" onclick="openReviewModal(${r.id}, 'approve', '${escapeAttr(r.user_name)}', '${escapeAttr(planNames[r.plan_id] || r.plan_id)}')">
+            <button type="button" class="btn btn-primary btn-sm" data-admin-action="approve-req" data-id="${Number(r.id)}">
               <i data-lucide="check-circle-2"></i>
               <span>تفعيل الاشتراك</span>
             </button>
-            <button type="button" class="btn btn-outline btn-sm" style="color: var(--danger);" onclick="openReviewModal(${r.id}, 'reject', '${escapeAttr(r.user_name)}', '${escapeAttr(planNames[r.plan_id] || r.plan_id)}')">
+            <button type="button" class="btn btn-outline btn-sm" style="color: var(--danger);" data-admin-action="reject-req" data-id="${Number(r.id)}">
               <i data-lucide="x"></i>
               <span>رفض</span>
             </button>
@@ -259,13 +310,14 @@ async function loadSubscriptions(filter = 'all') {
   try {
     const data = await window.wagedApi('admin_subscriptions', { filter, q });
     const subs = data.subscriptions || [];
+    cachedSubscriptions = subs;
 
     if (!subs.length) {
       list.innerHTML = '<div class="card" style="text-align: center; color: var(--text-muted); padding: 36px;">لا توجد اشتراكات مطابقة.</div>';
       return;
     }
 
-    const planNames = { free: 'المجانية', pro: 'الاحترافية (Pro)', business: 'الأعمال (Business)' };
+    const planNames = PLAN_LABELS;
     const stateBadges = {
       active: '<span class="badge badge-success">اشتراك نشط</span>',
       expiring_soon: '<span class="badge badge-warning">ينتهي قريباً</span>',
@@ -290,28 +342,28 @@ async function loadSubscriptions(filter = 'all') {
             <div style="font-size: 13px; color: var(--text-secondary); display: flex; gap: 14px; flex-wrap: wrap;">
               <span>البريد: <span class="mono">${escapeHtml(s.email)}</span></span>
               ${s.phone ? `<span>الهاتف: <span class="mono">${escapeHtml(s.phone)}</span></span>` : ''}
-              <span>رموز QR: <strong>${s.items_count}</strong></span>
+              <span>رموز QR: <strong>${Number(s.items_count) || 0}</strong></span>
             </div>
             <div style="font-size: 12.5px; margin-top: 6px; display: flex; gap: 14px; flex-wrap: wrap; color: ${t.isExpired ? 'var(--danger)' : (t.isExpiringSoon ? 'var(--warning)' : 'var(--text-muted)')};">
               <span style="display: inline-flex; align-items: center; gap: 5px; font-weight: 600;">
                 <i data-lucide="clock" style="width: 13px; height: 13px;"></i>
                 <span>${escapeHtml(t.remainingLabel || '')}</span>
               </span>
-              ${s.subscription_expires_at ? `<span>تاريخ الانتهاء: ${expDateText}</span>` : ''}
+              ${s.subscription_expires_at ? `<span>تاريخ الانتهاء: ${escapeHtml(expDateText)}</span>` : ''}
             </div>
           </div>
 
           <div style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap;">
-            <button type="button" class="btn btn-primary btn-sm" onclick="quickExtendUser(${s.id}, 30, '${escapeAttr(s.plan_id)}')">
+            <button type="button" class="btn btn-primary btn-sm" data-admin-action="quick-extend" data-id="${Number(s.id)}">
               <i data-lucide="plus"></i>
               <span>تمديد +30 يوم</span>
             </button>
-            <button type="button" class="btn btn-outline btn-sm" onclick="openExtendModal(${s.id}, '${escapeAttr(s.name)}', '${escapeAttr(s.plan_id)}', '${escapeAttr(t.remainingLabel || '')}')">
+            <button type="button" class="btn btn-outline btn-sm" data-admin-action="open-extend" data-id="${Number(s.id)}">
               <i data-lucide="pencil"></i>
               <span>تمديد مخصص</span>
             </button>
             ${t.isPaid && !t.isExpired ? `
-              <button type="button" class="btn btn-outline btn-sm" style="color: var(--danger);" onclick="expireUserNow(${s.id}, '${escapeAttr(s.name)}')">
+              <button type="button" class="btn btn-outline btn-sm" style="color: var(--danger);" data-admin-action="expire-now" data-id="${Number(s.id)}">
                 <i data-lucide="lock"></i>
                 <span>قفل الآن</span>
               </button>
@@ -435,6 +487,7 @@ async function loadUsers() {
   try {
     const data = await window.wagedApi('admin_users', { q });
     const users = data.users || [];
+    cachedUsers = users;
 
     if (!users.length) {
       list.innerHTML = '<div class="card" style="text-align: center; color: var(--text-muted);">لا يوجد مستخدمون مطابقون للبحث.</div>';
@@ -455,11 +508,11 @@ async function loadUsers() {
             <div style="font-size: 12.5px; color: var(--text-muted); margin-top: 4px;">
               <span class="mono">${escapeHtml(u.email)}</span>
               ${u.phone ? ` — <span class="mono">${escapeHtml(u.phone)}</span>` : ''}
-              — رموز QR: ${u.items_count}
+              — رموز QR: ${Number(u.items_count) || 0}
               ${t.remainingLabel ? ` — <span>${escapeHtml(t.remainingLabel)}</span>` : ''}
             </div>
           </div>
-          <button type="button" class="btn btn-outline btn-sm" onclick="openManualPlanModal(${u.id}, '${escapeAttr(u.name)}', '${escapeAttr(u.plan_id || 'free')}')">
+          <button type="button" class="btn btn-outline btn-sm" data-admin-action="edit-plan" data-id="${Number(u.id)}">
             <i data-lucide="pencil"></i>
             <span>تعديل الباقة</span>
           </button>
@@ -505,6 +558,7 @@ async function loadAdmins() {
   try {
     const data = await window.wagedApi('admin_list_admins');
     const admins = data.admins || [];
+    cachedAdmins = admins;
 
     list.innerHTML = admins.map(a => `
       <div style="display: flex; justify-content: space-between; align-items: center; padding: 12px 14px; background: var(--bg-subtle); border: 1px solid var(--card-border); border-radius: var(--radius-sm); gap: 10px; flex-wrap: wrap;">
@@ -518,7 +572,7 @@ async function loadAdmins() {
           <div class="mono" style="font-size: 12px; color: var(--text-muted); margin-top: 2px;">${escapeHtml(a.email)}</div>
         </div>
         ${a.role !== 'super_admin' ? `
-          <button type="button" class="btn btn-outline btn-sm" style="color: var(--danger);" onclick="revokeAdmin(${a.id}, '${escapeAttr(a.email)}')">
+          <button type="button" class="btn btn-outline btn-sm" style="color: var(--danger);" data-admin-action="revoke-admin" data-id="${Number(a.id)}">
             <i data-lucide="trash-2"></i>
             <span>إزالة</span>
           </button>
@@ -572,8 +626,4 @@ function escapeHtml(str) {
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;')
     .replace(/'/g, '&#39;');
-}
-
-function escapeAttr(str) {
-  return escapeHtml(str).replace(/\\/g, '\\\\');
 }

@@ -20,6 +20,39 @@
     return /^https:\/\/script\.google\.com\/macros\/s\/.+\/exec$/i.test(url);
   };
 
+  // Safe URL / Data validators (prevent javascript:/data: injection)
+  window.safeMapsUrl = function (lat, lng) {
+    if (lat === '' || lat === null || lat === undefined || lng === '' || lng === null || lng === undefined) return '';
+    const nLat = Number(lat);
+    const nLng = Number(lng);
+    if (!Number.isFinite(nLat) || !Number.isFinite(nLng)) return '';
+    if (nLat < -90 || nLat > 90 || nLng < -180 || nLng > 180) return '';
+    return `https://www.google.com/maps?q=${encodeURIComponent(nLat)},${encodeURIComponent(nLng)}`;
+  };
+
+  window.safeTelegramUrl = function (url) {
+    if (typeof url !== 'string') return '';
+    const trimmed = url.trim();
+    return /^https:\/\/t\.me\/[a-zA-Z0-9_?=&-]+$/.test(trimmed) ? trimmed : '';
+  };
+
+  window.safeQrDataUrl = function (url) {
+    if (typeof url !== 'string') return '';
+    return /^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(url) ? url : '';
+  };
+
+  window.generateSecureId = function (prefix = 'sess_') {
+    if (window.crypto && typeof window.crypto.randomUUID === 'function') {
+      return prefix + window.crypto.randomUUID().replace(/-/g, '');
+    }
+    if (window.crypto && typeof window.crypto.getRandomValues === 'function') {
+      const bytes = new Uint8Array(16);
+      window.crypto.getRandomValues(bytes);
+      return prefix + Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('');
+    }
+    return prefix + Date.now().toString(36);
+  };
+
   window.wagedApi = async function (action, payload = {}) {
     if (!window.isApiConfigured()) {
       const err = new Error('لم يتم ربط رابط Google Apps Script بعد. أضف رابط /exec في ملف docs/js/config.js');

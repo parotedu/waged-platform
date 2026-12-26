@@ -297,6 +297,7 @@ function dispatchAction_(action, body) {
     // Auth
     case 'auth_signup': return handleSignup_(body);
     case 'auth_login': return handleLogin_(body);
+    case 'auth_logout': return handleLogout_(body);
     case 'auth_me': return handleMe_(body);
     case 'auth_update_profile': return handleUpdateProfile_(body);
     case 'auth_change_password': return handleChangePassword_(body);
@@ -415,10 +416,26 @@ function verifyToken_(token) {
     var payload = JSON.parse(base64UrlDecode_(parts[0]));
     if (!payload || !payload.id || !payload.exp) return null;
     if (Math.floor(Date.now() / 1000) > Number(payload.exp)) return null;
+    var cache = CacheService.getScriptCache();
+    // Revoked via auth_logout
+    if (cache.get('rev_' + parts[1].slice(0, 32))) return null;
+    // Invalidated via password change
+    var pwdChangedSec = Number(getProps_().getProperty('pwd_chg_' + payload.id) || '0');
+    if (pwdChangedSec && Number(payload.iat || 0) < pwdChangedSec) return null;
     return payload;
   } catch (e) {
     return null;
   }
+}
+
+function handleLogout_(body) {
+  var token = String(body.token || '');
+  if (token && token.indexOf('.') !== -1) {
+    var sig = token.split('.')[1];
+    // Revoke token signature in CacheService (max TTL 6 hours; password change revokes permanently)
+    if (sig) CacheService.getScriptCache().put('rev_' + sig.slice(0, 32), '1', 21600);
+  }
+  return { ok: true, message: 'تم تسجيل الخروج بنجاح' };
 }
 
 function requireAuth_(token) {
@@ -509,13 +526,26 @@ function nextId_(sheetName) {
   return maxId + 1;
 }
 
+// Prevent Google Sheets Formula Injection (CWE-1236)
+function sanitizeCell_(val) {
+  if (val === undefined || val === null) return '';
+  if (typeof val === 'number' || typeof val === 'boolean') return val;
+  var s = String(val);
+  // Keep valid numeric strings (e.g. negative coordinates or Telegram group IDs) intact
+  if (/^-?\d+(\.\d+)?$/.test(s.trim())) return s;
+  if (/^[=+\-@\t\r]/.test(s)) {
+    return "'" + s;
+  }
+  return s;
+}
+
 function insertRow_(sheetName, data) {
   var sheet = getSheet_(sheetName);
   var headers = SCHEMAS[sheetName];
   var id = data.id ? Number(data.id) : nextId_(sheetName);
   data.id = id;
   var rowVals = headers.map(function (h) {
-    return data[h] !== undefined && data[h] !== null ? data[h] : '';
+    return sanitizeCell_(data[h]);
   });
   sheet.appendRow(rowVals);
   data._row = sheet.getLastRow();
@@ -529,7 +559,7 @@ function updateRow_(sheetName, rowIndex, patch) {
   for (var j = 0; j < headers.length; j++) {
     var key = headers[j];
     if (patch.hasOwnProperty(key)) {
-      current[j] = patch[key] !== undefined && patch[key] !== null ? patch[key] : '';
+      current[j] = sanitizeCell_(patch[key]);
     }
   }
   sheet.getRange(rowIndex, 1, 1, headers.length).setValues([current]);
@@ -795,6 +825,8 @@ function handleChangePassword_(body) {
   if (!safeEquals_(hashPassword_(cur, user.salt), user.password_hash)) fail_('كلمة المرور الحالية غير صحيحة', 401);
   var newSalt = Utilities.getUuid().replace(/-/g, '');
   updateRow_(SHEET_NAMES.USERS, user._row, { salt: newSalt, password_hash: hashPassword_(next, newSalt) });
+  // Invalidate all previously issued tokens for this user
+  getProps_().setProperty('pwd_chg_' + user.id, String(Math.floor(Date.now() / 1000) + 1));
   return { ok: true, message: 'تم تغيير كلمة المرور بنجاح' };
 }
 
@@ -802,6 +834,10 @@ function handleLinkTelegram_(body) {
   var user = requireAuth_(body.token);
   var chatId = String(body.chatId || '').trim();
   if (!/^-?\d+$/.test(chatId)) fail_('يرجى إدخال معرف شات رقمي صحيح');
+  var taken = readAll_(SHEET_NAMES.USERS).some(function (u) {
+    return Number(u.id) !== Number(user.id) && String(u.telegram_chat_id) === chatId;
+  });
+  if (taken) fail_('معرف تليجرام هذا مرتبط بحساب آخر بالفعل. استخدم الربط التلقائي عبر البوت.');
   updateRow_(SHEET_NAMES.USERS, user._row, { telegram_chat_id: chatId });
   return { ok: true, message: 'تم ربط حساب تليجرام بنجاح', telegram_chat_id: chatId };
 }
@@ -1109,6 +1145,7 @@ function handleScanRecord_(body) {
   var code = String(body.code || '').trim();
   var sessionId = String(body.sessionId || ('sess_' + Utilities.getUuid().slice(0, 12)));
   checkRateLimit_('scan_rec_' + sessionId, 20, 60);
+  checkRateLimit_('scan_code_' + code, 60, 60);
 
   var item = findItemByCode_(code);
   if (!item) fail_('الرمز غير موجود', 404);
@@ -1663,8 +1700,11 @@ function handleTelegramUpdate_(update) {
 function notifyOwnerScan_(userId, itemName, lat, lng, chatUrl) {
   var owner = findById_(SHEET_NAMES.USERS, userId);
   if (!owner || !owner.telegram_chat_id) return;
-  var loc = (lat !== '' && lng !== '')
-    ? '<a href="https://www.google.com/maps?q=' + lat + ',' + lng + '">عرض الموقع على الخريطة</a>'
+  var nLat = Number(lat);
+  var nLng = Number(lng);
+  var validCoords = lat !== '' && lng !== '' && isFinite(nLat) && isFinite(nLng) && nLat >= -90 && nLat <= 90 && nLng >= -180 && nLng <= 180;
+  var loc = validCoords
+    ? '<a href="https://www.google.com/maps?q=' + encodeURIComponent(nLat) + ',' + encodeURIComponent(nLng) + '">عرض الموقع على الخريطة</a>'
     : 'غير محدد';
   sendTelegramMessage_(owner.telegram_chat_id,
     '<b>تنبيه مسح جديد — منصة واجد</b>\n<b>الغرض:</b> ' + escapeHtml_(itemName) +

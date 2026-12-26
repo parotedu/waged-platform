@@ -28,7 +28,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   const sessionKey = `waged_session_${publicCode}`;
   userSessionId = localStorage.getItem(sessionKey);
   if (!userSessionId) {
-    userSessionId = 'sess_' + Math.random().toString(36).substring(2, 15) + Date.now();
+    userSessionId = window.generateSecureId('sess_');
     localStorage.setItem(sessionKey, userSessionId);
   }
 
@@ -192,13 +192,13 @@ function appendChatMessage(msg, autoScroll = true) {
   else if (msg.sender_type === 'owner') bubbleClass = 'msg-scanner';
 
   let locationHtml = '';
-  if (msg.lat !== '' && msg.lat !== null && msg.lng !== '' && msg.lng !== null) {
-    const mapUrl = `https://www.google.com/maps?q=${msg.lat},${msg.lng}`;
+  const mapUrl = window.safeMapsUrl(msg.lat, msg.lng);
+  if (mapUrl) {
     locationHtml = `
       <div class="msg-location-card">
         <i data-lucide="map-pin" style="width: 14px; height: 14px;"></i>
         <strong>الموقع:</strong>
-        <a href="${mapUrl}" target="_blank" rel="noopener" style="text-decoration: underline; margin-right: 4px;">فتح الخريطة</a>
+        <a href="${mapUrl}" target="_blank" rel="noopener noreferrer" style="text-decoration: underline; margin-right: 4px;">فتح الخريطة</a>
       </div>`;
   }
 
