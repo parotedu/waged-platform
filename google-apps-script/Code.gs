@@ -107,17 +107,25 @@ function getProps_() {
   return PropertiesService.getScriptProperties();
 }
 
+var ALLOWED_CATEGORIES = ['car', 'laptop', 'bag', 'keys', 'pet', 'other'];
+
+function sanitizeCategory_(cat) {
+  var c = String(cat || 'car').toLowerCase().trim();
+  return ALLOWED_CATEGORIES.indexOf(c) !== -1 ? c : 'other';
+}
+
 function getConfig_() {
   var p = getProps_();
   return {
     HMAC_SECRET: p.getProperty('HMAC_SECRET') || '',
     INSTAPAY_NUMBER: p.getProperty('INSTAPAY_NUMBER') || '01557527365',
     SUPER_ADMIN_EMAIL: (p.getProperty('SUPER_ADMIN_EMAIL') || 'admin@waged.app').toLowerCase().trim(),
-    SUPER_ADMIN_PASSWORD: p.getProperty('SUPER_ADMIN_PASSWORD') || 'WagedAdmin@2026!',
+    SUPER_ADMIN_PASSWORD: p.getProperty('SUPER_ADMIN_PASSWORD') || '',
     SUPER_ADMIN_NAME: p.getProperty('SUPER_ADMIN_NAME') || 'مدير النظام الرئيسي',
     APP_URL: (p.getProperty('APP_URL') || 'https://parotedu.github.io/waged-platform').replace(/\/$/, ''),
     TELEGRAM_BOT_TOKEN: p.getProperty('TELEGRAM_BOT_TOKEN') || '',
-    TELEGRAM_BOT_USERNAME: p.getProperty('TELEGRAM_BOT_USERNAME') || ''
+    TELEGRAM_BOT_USERNAME: p.getProperty('TELEGRAM_BOT_USERNAME') || '',
+    TG_WEBHOOK_SECRET: p.getProperty('TG_WEBHOOK_SECRET') || ''
   };
 }
 
@@ -135,8 +143,8 @@ function setupWagedSheet() {
   if (!p.getProperty('SUPER_ADMIN_EMAIL')) {
     p.setProperty('SUPER_ADMIN_EMAIL', 'admin@waged.app');
   }
-  if (!p.getProperty('SUPER_ADMIN_PASSWORD')) {
-    p.setProperty('SUPER_ADMIN_PASSWORD', 'WagedAdmin@2026!');
+  if (!p.getProperty('TG_WEBHOOK_SECRET')) {
+    p.setProperty('TG_WEBHOOK_SECRET', Utilities.getUuid().replace(/-/g, '') + Utilities.getUuid().replace(/-/g, ''));
   }
 
   Object.keys(SCHEMAS).forEach(function (name) {
@@ -167,6 +175,9 @@ function setupWagedSheet() {
     if (existing) {
       updateRow_(SHEET_NAMES.USERS, existing._row, { role: 'super_admin', plan_id: 'business', subscription_status: 'active' });
     } else {
+      if (!cfg.SUPER_ADMIN_PASSWORD || cfg.SUPER_ADMIN_PASSWORD.length < 8) {
+        throw new Error('Missing SUPER_ADMIN_PASSWORD in Project Settings > Script Properties (min 8 chars). Set it first, then re-run setupWagedSheet.');
+      }
       var salt = Utilities.getUuid().replace(/-/g, '');
       insertRow_(SHEET_NAMES.USERS, {
         name: cfg.SUPER_ADMIN_NAME,
@@ -223,8 +234,13 @@ function doPost(e) {
     return jsonResponse_({ ok: false, error: 'Invalid JSON payload' });
   }
 
-  // Direct Telegram Bot Webhook update support
+  // Direct Telegram Bot Webhook update support (protected by TG_WEBHOOK_SECRET)
   if (body.message && !body.action) {
+    var cfg = getConfig_();
+    var incomingSecret = (e && e.parameter && e.parameter.tg_secret) ? String(e.parameter.tg_secret) : '';
+    if (!cfg.TG_WEBHOOK_SECRET || !safeEquals_(incomingSecret, cfg.TG_WEBHOOK_SECRET)) {
+      return jsonResponse_({ ok: false, error: 'Unauthorized webhook', status: 403 });
+    }
     handleTelegramUpdate_(body);
     return jsonResponse_({ ok: true });
   }
@@ -419,9 +435,12 @@ function verifyToken_(token) {
     var cache = CacheService.getScriptCache();
     // Revoked via auth_logout
     if (cache.get('rev_' + parts[1].slice(0, 32))) return null;
-    // Invalidated via password change
-    var pwdChangedSec = Number(getProps_().getProperty('pwd_chg_' + payload.id) || '0');
+    var props = getProps_();
+    // Permanently invalidated via password change or explicit auth_logout
+    var pwdChangedSec = Number(props.getProperty('pwd_chg_' + payload.id) || '0');
     if (pwdChangedSec && Number(payload.iat || 0) < pwdChangedSec) return null;
+    var logoutAtSec = Number(props.getProperty('logout_at_' + payload.id) || '0');
+    if (logoutAtSec && Number(payload.iat || 0) < logoutAtSec) return null;
     return payload;
   } catch (e) {
     return null;
@@ -430,9 +449,13 @@ function verifyToken_(token) {
 
 function handleLogout_(body) {
   var token = String(body.token || '');
+  var payload = verifyToken_(token);
+  if (payload && payload.id) {
+    // Permanent revocation in ScriptProperties (never resurrects after 6h CacheService TTL)
+    getProps_().setProperty('logout_at_' + payload.id, String(Math.floor(Date.now() / 1000) + 1));
+  }
   if (token && token.indexOf('.') !== -1) {
     var sig = token.split('.')[1];
-    // Revoke token signature in CacheService (max TTL 6 hours; password change revokes permanently)
     if (sig) CacheService.getScriptCache().put('rev_' + sig.slice(0, 32), '1', 21600);
   }
   return { ok: true, message: 'تم تسجيل الخروج بنجاح' };
@@ -567,6 +590,22 @@ function updateRow_(sheetName, rowIndex, patch) {
 
 function deleteRow_(sheetName, rowIndex) {
   getSheet_(sheetName).deleteRow(rowIndex);
+}
+
+// Deletes all rows where row[columnName] is in idMap, bottom-to-top to keep row indices stable
+function deleteRowsMatching_(sheetName, columnName, idMap) {
+  var sheet = getSheet_(sheetName);
+  var rows = readAll_(sheetName);
+  var toDelete = [];
+  for (var i = 0; i < rows.length; i++) {
+    if (idMap[String(rows[i][columnName])]) {
+      toDelete.push(rows[i]._row);
+    }
+  }
+  toDelete.sort(function (a, b) { return b - a; });
+  for (var j = 0; j < toDelete.length; j++) {
+    sheet.deleteRow(toDelete[j]);
+  }
 }
 
 // =============================================================================
@@ -779,7 +818,6 @@ function handleLogin_(body) {
 }
 
 function handleMe_(body) {
-  syncExpiredSubscriptions();
   var user = requireAuth_(body.token);
   var cfg = getConfig_();
   var botConfigured = Boolean(cfg.TELEGRAM_BOT_TOKEN && cfg.TELEGRAM_BOT_USERNAME);
@@ -862,7 +900,6 @@ function handleTestTelegram_(body) {
 // =============================================================================
 
 function handleSubscriptionMe_(body) {
-  syncExpiredSubscriptions();
   var user = requireAuth_(body.token);
   var plan = getEffectivePlan_(user);
   var timing = getSubscriptionTiming_(user);
@@ -964,7 +1001,6 @@ function handleSubscriptionDowngrade_(body) {
 // =============================================================================
 
 function handleItemsList_(body) {
-  syncExpiredSubscriptions();
   var user = requireAuth_(body.token);
   var plan = getEffectivePlan_(user);
   var cfg = getConfig_();
@@ -999,7 +1035,6 @@ function handleItemsList_(body) {
 }
 
 function handleItemsCreate_(body) {
-  syncExpiredSubscriptions();
   var user = requireAuth_(body.token);
   var name = String(body.name || '').trim();
   if (!name) fail_('يرجى إدخال اسم الغرض');
@@ -1022,7 +1057,7 @@ function handleItemsCreate_(body) {
     user_id: Number(user.id),
     public_code: publicCode,
     name: name.slice(0, 100),
-    category: String(body.category || 'car'),
+    category: sanitizeCategory_(body.category),
     custom_message: String(body.custom_message || 'في حالة الركنة أو العثور على هذا الغرض، يرجى مراسلتي هنا بأمان وبسرية تامة.').trim().slice(0, 500),
     status: 'active',
     require_location: body.require_location === false || body.require_location === 0 ? 0 : 1,
@@ -1053,7 +1088,7 @@ function handleItemsUpdate_(body) {
 
   updateRow_(SHEET_NAMES.ITEMS, item._row, {
     name: body.name ? String(body.name).trim().slice(0, 100) : item.name,
-    category: body.category || item.category,
+    category: body.category !== undefined ? sanitizeCategory_(body.category) : item.category,
     custom_message: body.custom_message !== undefined ? String(body.custom_message).trim().slice(0, 500) : item.custom_message,
     status: status,
     require_location: body.require_location !== undefined ? (body.require_location ? 1 : 0) : item.require_location
@@ -1065,6 +1100,23 @@ function handleItemsDelete_(body) {
   var user = requireAuth_(body.token);
   var item = findById_(SHEET_NAMES.ITEMS, body.id);
   if (!item || Number(item.user_id) !== Number(user.id)) fail_('الغرض غير موجود', 404);
+
+  // Cascade-delete orphaned Scans, Chats, and Messages
+  var itemMap = {};
+  itemMap[String(item.id)] = true;
+
+  var chats = readAll_(SHEET_NAMES.CHATS);
+  var chatMap = {};
+  for (var i = 0; i < chats.length; i++) {
+    if (String(chats[i].item_id) === String(item.id)) {
+      chatMap[String(chats[i].id)] = true;
+    }
+  }
+  if (Object.keys(chatMap).length) {
+    deleteRowsMatching_(SHEET_NAMES.MESSAGES, 'chat_id', chatMap);
+    deleteRowsMatching_(SHEET_NAMES.CHATS, 'item_id', itemMap);
+  }
+  deleteRowsMatching_(SHEET_NAMES.SCANS, 'item_id', itemMap);
   deleteRow_(SHEET_NAMES.ITEMS, item._row);
   return { ok: true, message: 'تم حذف رمز الـ QR بنجاح' };
 }
@@ -1127,7 +1179,6 @@ function handleScanInfo_(body) {
     fail_('رمز الـ QR غير صالح أو تم حذفه', 404);
   }
   if (item.status === 'disabled') fail_('تم تعطيل هذا الرمز مؤقتاً بواسطة المالك', 403);
-  syncExpiredSubscriptions();
   if (isItemLocked_(item)) fail_('تم إيقاف هذا الرمز مؤقتاً لحين تجديد اشتراك المالك', 403);
 
   // Strictly Zero-PII
@@ -1150,7 +1201,6 @@ function handleScanRecord_(body) {
   var item = findItemByCode_(code);
   if (!item) fail_('الرمز غير موجود', 404);
   if (item.status === 'disabled') fail_('تم تعطيل هذا الرمز بواسطة المالك', 403);
-  syncExpiredSubscriptions();
   if (isItemLocked_(item)) fail_('تم إيقاف هذا الرمز مؤقتاً لحين تجديد اشتراك المالك', 403);
 
   var lat = body.latitude !== undefined && body.latitude !== null && body.latitude !== '' ? Number(body.latitude) : '';
@@ -1329,6 +1379,11 @@ function handleChatDelete_(body) {
   if (!chat) fail_('المحادثة غير موجودة', 404);
   var item = findById_(SHEET_NAMES.ITEMS, chat.item_id);
   if (!item || Number(item.user_id) !== Number(user.id)) fail_('غير مصرح', 403);
+
+  // Cascade-delete orphaned Messages
+  var chatMap = {};
+  chatMap[String(chat.id)] = true;
+  deleteRowsMatching_(SHEET_NAMES.MESSAGES, 'chat_id', chatMap);
   deleteRow_(SHEET_NAMES.CHATS, chat._row);
   return { ok: true, success: true, message: 'تم حذف المحادثة بنجاح' };
 }
@@ -1339,7 +1394,6 @@ function handleChatDelete_(body) {
 
 function handleAdminOverview_(body) {
   var admin = requireAdmin_(body.token);
-  syncExpiredSubscriptions();
 
   var users = readAll_(SHEET_NAMES.USERS);
   var reqs = readAll_(SHEET_NAMES.REQUESTS);
@@ -1434,7 +1488,7 @@ function handleAdminApproveRequest_(body) {
   var curExp = user.subscription_expires_at ? new Date(user.subscription_expires_at).getTime() : 0;
   var baseMs = (user.plan_id === plan.id && user.subscription_status === 'active' && curExp > now) ? curExp : now;
   var expiresAt = new Date(baseMs + days * 86400000).toISOString();
-  var note = String(body.adminNote || 'تم التحقق من التحويل وتفعيل الاشتراك').trim();
+  var note = String(body.adminNote || 'تم التحقق من التحويل وتفعيل الاشتراك').trim().slice(0, 500);
 
   updateRow_(SHEET_NAMES.REQUESTS, reqRow._row, {
     status: 'approved',
@@ -1473,7 +1527,7 @@ function handleAdminRejectRequest_(body) {
   if (!reqRow) fail_('الطلب غير موجود', 404);
   if (reqRow.status !== 'pending') fail_('تمت مراجعة هذا الطلب مسبقاً');
 
-  var reason = String(body.adminNote || 'تعذر التحقق من وصول مبلغ التحويل على إنستا باي').trim();
+  var reason = String(body.adminNote || 'تعذر التحقق من وصول مبلغ التحويل على إنستا باي').trim().slice(0, 500);
   updateRow_(SHEET_NAMES.REQUESTS, reqRow._row, {
     status: 'rejected',
     admin_note: reason,
@@ -1485,7 +1539,6 @@ function handleAdminRejectRequest_(body) {
 
 function handleAdminSubscriptions_(body) {
   requireAdmin_(body.token);
-  syncExpiredSubscriptions();
 
   var filter = String(body.filter || 'all');
   var q = String(body.q || '').trim().toLowerCase();
@@ -1588,6 +1641,7 @@ function handleAdminSetUserPlan_(body) {
   var plan = PLANS[body.planId];
   if (!plan) fail_('الباقة غير صالحة');
   var days = Number(body.days || 30);
+  if (plan.id !== 'free' && (isNaN(days) || days < 1 || days > 3650)) fail_('عدد الأيام غير صالح (1 إلى 3650)');
   var exp = plan.id === 'free' ? '' : new Date(Date.now() + days * 86400000).toISOString();
   updateRow_(SHEET_NAMES.USERS, user._row, { plan_id: plan.id, subscription_status: 'active', subscription_expires_at: exp });
   return { ok: true, success: true, message: 'تم تحديث باقة المستخدم إلى ' + plan.name };
@@ -1687,12 +1741,24 @@ function handleTelegramUpdate_(update) {
       sendTelegramMessage_(chatId, 'أهلاً بك في بوت <b>منصة واجد</b>!\nمعرفك الرقمي للربط اليدوي:\n<code>' + chatId + '</code>');
       return;
     }
-    var user = readAll_(SHEET_NAMES.USERS).filter(function (u) { return String(u.telegram_link_token) === token; })[0];
+    var users = readAll_(SHEET_NAMES.USERS);
+    var user = users.filter(function (u) { return String(u.telegram_link_token) === token; })[0];
     if (!user) {
       sendTelegramMessage_(chatId, 'رمز الربط غير صالح أو منتهي.');
       return;
     }
-    updateRow_(SHEET_NAMES.USERS, user._row, { telegram_chat_id: chatId });
+    var taken = users.some(function (u) {
+      return Number(u.id) !== Number(user.id) && String(u.telegram_chat_id) === chatId;
+    });
+    if (taken) {
+      sendTelegramMessage_(chatId, 'معرف تليجرام هذا مرتبط بحساب آخر بالفعل.');
+      return;
+    }
+    // Rotate telegram_link_token so each deep-link token is strictly one-time use
+    updateRow_(SHEET_NAMES.USERS, user._row, {
+      telegram_chat_id: chatId,
+      telegram_link_token: Utilities.getUuid().replace(/-/g, '')
+    });
     sendTelegramMessage_(chatId, 'تم ربط حسابك بنجاح يا <b>' + escapeHtml_(user.name) + '</b>!');
   }
 }
