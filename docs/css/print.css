@@ -163,6 +163,9 @@ svg.lucide {
   width: 174px;
   height: 174px;
   display: block;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-user-drag: none;
 }
 
 .sticker-card.layout-mini .sticker-qr-frame img {
@@ -210,6 +213,34 @@ svg.lucide {
   gap: 4px;
 }
 
+.print-unauthorized-msg {
+  display: none;
+  text-align: center;
+  padding: 60px 24px;
+  font-size: 18px;
+  font-weight: 700;
+  color: #dc2626;
+}
+
+.quota-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: #eff6ff;
+  color: #1d4ed8;
+  border: 1px solid #bfdbfe;
+  padding: 6px 12px;
+  border-radius: 999px;
+  font-size: 12.5px;
+  font-weight: 700;
+}
+
+.quota-pill.danger {
+  background: #fef2f2;
+  color: #dc2626;
+  border-color: #fecaca;
+}
+
 @media print {
   body {
     background: #ffffff;
@@ -217,6 +248,12 @@ svg.lucide {
   }
   .print-controls, .no-print {
     display: none !important;
+  }
+  body:not(.waged-print-authorized) .sheet-container {
+    display: none !important;
+  }
+  body:not(.waged-print-authorized) .print-unauthorized-msg {
+    display: block !important;
   }
   .sheet-container {
     max-width: 100%;

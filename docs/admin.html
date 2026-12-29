@@ -57,11 +57,13 @@
       <span class="badge badge-neutral"><i data-lucide="send"></i><span>إنستا باي: <span class="mono">01557527365</span></span></span>
     </div>
 
-    <div class="stats-row" style="grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));">
+    <div class="stats-row" style="grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));">
       <div class="stat-chip"><div><div class="stat-label">طلبات إنستا باي معلقة</div><div class="stat-value" id="statPending">0</div></div><div class="stat-icon" style="color: var(--warning);"><i data-lucide="clock"></i></div></div>
-      <div class="stat-chip"><div><div class="stat-label">اشتراكات نشطة</div><div class="stat-value" id="statPaidUsers">0</div></div><div class="stat-icon" style="color: var(--accent);"><i data-lucide="check-circle-2"></i></div></div>
+      <div class="stat-chip"><div><div class="stat-label">اشتراكات مدفوعة نشطة</div><div class="stat-value" id="statPaidUsers">0</div></div><div class="stat-icon" style="color: var(--accent);"><i data-lucide="check-circle-2"></i></div></div>
+      <div class="stat-chip"><div><div class="stat-label">فترة تجريبية نشطة</div><div class="stat-value" id="statTrialUsers">0</div></div><div class="stat-icon" style="color: var(--primary);"><i data-lucide="sparkles"></i></div></div>
       <div class="stat-chip"><div><div class="stat-label">تنتهي قريباً (3 أيام)</div><div class="stat-value" id="statExpiringSoon">0</div></div><div class="stat-icon" style="color: var(--warning);"><i data-lucide="alert-triangle"></i></div></div>
-      <div class="stat-chip"><div><div class="stat-label">اشتراكات منتهية</div><div class="stat-value" id="statExpired">0</div></div><div class="stat-icon" style="color: var(--danger);"><i data-lucide="lock"></i></div></div>
+      <div class="stat-chip"><div><div class="stat-label">اشتراكات/تجارب منتهية</div><div class="stat-value" id="statExpired">0</div></div><div class="stat-icon" style="color: var(--danger);"><i data-lucide="lock"></i></div></div>
+      <div class="stat-chip"><div><div class="stat-label">إحالات مُكافَأ عليها</div><div class="stat-value" id="statRewardedRefs">0</div></div><div class="stat-icon" style="color: var(--accent);"><i data-lucide="gift"></i></div></div>
       <div class="stat-chip"><div><div class="stat-label">إجمالي الحسابات</div><div class="stat-value" id="statTotalUsers">0</div></div><div class="stat-icon"><i data-lucide="user"></i></div></div>
     </div>
 
@@ -69,6 +71,7 @@
       <button type="button" class="seg-btn active" id="tabReqBtn" onclick="showAdminTab('requests')"><i data-lucide="send"></i><span>طلبات التفعيل (<span id="pendingCountTab">0</span>)</span></button>
       <button type="button" class="seg-btn" id="tabSubsBtn" onclick="showAdminTab('subscriptions')"><i data-lucide="credit-card"></i><span>متابعة الاشتراكات (<span id="expiredCountTab">0</span> منتهي)</span></button>
       <button type="button" class="seg-btn" id="tabUsersBtn" onclick="showAdminTab('users')"><i data-lucide="user"></i><span>جميع المستخدمين</span></button>
+      <button type="button" class="seg-btn" id="tabRefsBtn" onclick="showAdminTab('referrals')"><i data-lucide="gift"></i><span>أكواد الإحالة</span></button>
       <button type="button" class="seg-btn" id="tabAdminsBtn" onclick="showAdminTab('admins')" style="display: none;"><i data-lucide="shield-check"></i><span>إدارة المسؤولين</span></button>
     </div>
 
@@ -87,8 +90,9 @@
         <div style="display: flex; gap: 8px; flex-wrap: wrap;">
           <button type="button" class="btn btn-primary btn-sm" id="subFilterAll" onclick="loadSubscriptions('all')">الكل</button>
           <button type="button" class="btn btn-outline btn-sm" id="subFilterActive" onclick="loadSubscriptions('active')">نشط</button>
+          <button type="button" class="btn btn-outline btn-sm" id="subFilterTrial" onclick="loadSubscriptions('trial')">تجريبي (15 يوم)</button>
           <button type="button" class="btn btn-outline btn-sm" id="subFilterExpiring" onclick="loadSubscriptions('expiring_soon')">ينتهي قريباً</button>
-          <button type="button" class="btn btn-outline btn-sm" id="subFilterExpired" onclick="loadSubscriptions('expired')">اشتراك منتهي</button>
+          <button type="button" class="btn btn-outline btn-sm" id="subFilterExpired" onclick="loadSubscriptions('expired')">منتهي ومقفول</button>
           <button type="button" class="btn btn-outline btn-sm" id="subFilterFree" onclick="loadSubscriptions('free')">مجاني</button>
         </div>
         <input type="text" class="form-control" id="subSearchInput" placeholder="بحث بالاسم أو البريد أو الهاتف..." oninput="debouncedSubSearch()" style="max-width: 280px;">
@@ -103,8 +107,65 @@
       <div id="usersList" style="display: flex; flex-direction: column; gap: 10px;"></div>
     </div>
 
+    <div id="referralsSection" style="display: none;">
+      <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 18px; align-items: start;" id="referralsLayout">
+        <div style="display: flex; flex-direction: column; gap: 18px;">
+          <div class="card">
+            <h3 style="font-size: 16.5px; font-weight: 700; margin-bottom: 12px;">أكواد الحملات والإحالات</h3>
+            <div id="referralsList" style="display: flex; flex-direction: column; gap: 10px;"></div>
+          </div>
+          <div class="card">
+            <h3 style="font-size: 16.5px; font-weight: 700; margin-bottom: 12px;">سجل استخدامات الإحالة والمكافآت</h3>
+            <div id="redemptionsList" style="display: flex; flex-direction: column; gap: 8px;"></div>
+          </div>
+        </div>
+        <div class="card">
+          <h3 style="font-size: 16.5px; font-weight: 700; margin-bottom: 6px;">إنشاء كود حملة / مؤثر جديد</h3>
+          <p style="font-size: 12.5px; color: var(--text-muted); margin-bottom: 14px;">أكواد الحملات تُمنح للعملاء عند التسجيل أو عند الدفع عبر إنستا باي، وتُحسب نسبتها على السيرفر فقط.</p>
+          <form id="createRefForm" onsubmit="handleCreateReferral(event)">
+            <div class="form-group">
+              <label class="form-label">الكود (إنجليزي/أرقام، 3-24 حرف)</label>
+              <input type="text" class="form-control mono" id="refCodeInput" required minlength="3" maxlength="24" placeholder="PAROT20" style="text-transform: uppercase;">
+            </div>
+            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
+              <div class="form-group">
+                <label class="form-label">نسبة الخصم (%)</label>
+                <input type="number" class="form-control" id="refDiscountInput" min="0" max="80" value="15" required>
+              </div>
+              <div class="form-group">
+                <label class="form-label">الحد الأقصى (0 مفتوح)</label>
+                <input type="number" class="form-control" id="refMaxUsesInput" min="0" value="100">
+              </div>
+            </div>
+            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
+              <div class="form-group">
+                <label class="form-label">أيام إضافية للضيف</label>
+                <input type="number" class="form-control" id="refRefereeBonusInput" min="0" max="365" value="0">
+              </div>
+              <div class="form-group">
+                <label class="form-label">مكافأة المُحيل (أيام)</label>
+                <input type="number" class="form-control" id="refReferrerBonusInput" min="0" max="365" value="0">
+              </div>
+            </div>
+            <div class="form-group">
+              <label class="form-label">تاريخ الانتهاء (اختياري)</label>
+              <input type="date" class="form-control" id="refExpiresInput">
+            </div>
+            <div class="form-group">
+              <label class="form-label">ملاحظات الحملة (اختياري)</label>
+              <input type="text" class="form-control" id="refNotesInput" maxlength="200" placeholder="حملة إطلاق منصة واجد">
+            </div>
+            <button type="submit" class="btn btn-primary" style="width: 100%;" id="createRefBtn">
+              <i data-lucide="plus"></i>
+              <span>إنشاء كود الحملة</span>
+            </button>
+          </form>
+        </div>
+      </div>
+    </div>
+
     <div id="adminsSection" style="display: none;">
-      <div style="display: grid; grid-template-columns: 1.2fr 0.8fr; gap: 18px;" id="adminsLayout">
+      <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 18px;" id="adminsLayout">
         <div class="card"><h3 style="font-size: 16.5px; font-weight: 700; margin-bottom: 14px;">المسؤولون المصرح لهم بتفعيل الحسابات</h3><div id="adminsList" style="display: flex; flex-direction: column; gap: 10px;"></div></div>
         <div class="card">
           <h3 style="font-size: 16.5px; font-weight: 700; margin-bottom: 6px;">إضافة مسؤول تفعيل جديد</h3>
@@ -162,9 +223,102 @@
       <form onsubmit="submitManualPlan(event)">
         <input type="hidden" id="manualPlanUserId" value="">
         <div class="form-group"><label class="form-label">الباقة</label><select class="form-control" id="manualPlanSelect"><option value="free">الباقة المجانية (Free)</option><option value="pro">الباقة الاحترافية (Pro)</option><option value="business">باقة الأعمال (Business)</option></select></div>
-        <div class="form-group"><label class="form-label">مدة التفعيل (بالأيام)</label><select class="form-control" id="manualPlanDays"><option value="30">30 يوماً (شهر)</option><option value="365">365 يوماً (سنة)</option></select></div>
+        <div class="form-group"><label class="form-label">مدة التفعيل (بالأيام)</label><select class="form-control" id="manualPlanDays"><option value="15">15 يوماً (تجريبي)</option><option value="30" selected>30 يوماً (شهر)</option><option value="365">365 يوماً (سنة)</option></select></div>
         <div style="display: flex; gap: 10px;"><button type="submit" class="btn btn-primary btn-sm" style="flex: 1;">حفظ وتفعيل</button><button type="button" class="btn btn-outline btn-sm" onclick="closeManualPlanModal()">إلغاء</button></div>
       </form>
+    </div>
+  </div>
+
+  <!-- Granular User Controls Modal (v4.0) -->
+  <div class="modal-overlay" id="userControlsModal">
+    <div class="modal" style="max-width: 760px; max-height: 90vh; overflow-y: auto;">
+      <div class="modal-header">
+        <div>
+          <h3 style="font-size: 17.5px; font-weight: 700;" id="ctrlModalTitle">تحكم كامل بالحساب</h3>
+          <div style="font-size: 12.5px; color: var(--text-muted); margin-top: 2px;" id="ctrlModalSub"></div>
+        </div>
+        <button class="modal-close" onclick="closeUserControlsModal()"><i data-lucide="x"></i></button>
+      </div>
+
+      <div id="ctrlLoading" style="text-align: center; padding: 28px; color: var(--text-muted);">جاري تحميل تفاصيل الحساب...</div>
+
+      <div id="ctrlBody" style="display: none;">
+        <form onsubmit="submitUserControls(event)">
+          <input type="hidden" id="ctrlUserId" value="">
+
+          <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px; margin-bottom: 16px;">
+            <div class="control-item-box">
+              <label for="ctrlAccountStatus">حالة الحساب العامة</label>
+              <select class="form-control" id="ctrlAccountStatus">
+                <option value="active">نشط (مسموح بالدخول)</option>
+                <option value="suspended">موقوف إدارياً (مغلق بالكامل)</option>
+              </select>
+            </div>
+            <div class="control-item-box">
+              <label for="ctrlExtraPrints">طبعات إضافية فوق حد الباقة</label>
+              <input type="number" class="form-control" id="ctrlExtraPrints" min="0" max="10000" value="0">
+              <div style="font-size: 11.5px; color: var(--text-muted); margin-top: 4px;" id="ctrlPrintsUsedLabel"></div>
+            </div>
+            <div class="control-item-box" style="display: flex; align-items: center; gap: 8px;">
+              <input type="checkbox" id="ctrlResetPrintCount" style="width: 17px; height: 17px; accent-color: var(--primary);">
+              <label for="ctrlResetPrintCount" style="margin: 0; cursor: pointer;">تصفير عداد الطبعات المستخدمة (إلى 0)</label>
+            </div>
+          </div>
+
+          <h4 style="font-size: 14px; font-weight: 700; margin-bottom: 10px;">تجاوزات الصلاحيات والميزات (Overrides)</h4>
+          <div class="control-grid-modal" style="margin-bottom: 16px;">
+            <div class="control-item-box">
+              <label for="ov_telegramAlerts">بوت تليجرام</label>
+              <select class="form-control" id="ov_telegramAlerts"><option value="inherit">حسب الباقة</option><option value="true">تفعيل إجباري</option><option value="false">قفل إجباري</option></select>
+            </div>
+            <div class="control-item-box">
+              <label for="ov_printStudioPro">استوديو الطباعة Pro</label>
+              <select class="form-control" id="ov_printStudioPro"><option value="inherit">حسب الباقة</option><option value="true">تفعيل إجباري</option><option value="false">قفل إجباري</option></select>
+            </div>
+            <div class="control-item-box">
+              <label for="ov_lostMode">وضع المفقودات العاجل</label>
+              <select class="form-control" id="ov_lostMode"><option value="inherit">حسب الباقة</option><option value="true">تفعيل إجباري</option><option value="false">قفل إجباري</option></select>
+            </div>
+            <div class="control-item-box">
+              <label for="ov_batchPrint">طباعة مجمّعة (6x)</label>
+              <select class="form-control" id="ov_batchPrint"><option value="inherit">حسب الباقة</option><option value="true">تفعيل إجباري</option><option value="false">قفل إجباري</option></select>
+            </div>
+            <div class="control-item-box">
+              <label for="ov_unlimitedPrints">طباعة غير محدودة</label>
+              <select class="form-control" id="ov_unlimitedPrints"><option value="inherit">حسب الباقة</option><option value="true">تفعيل إجباري</option><option value="false">قفل إجباري</option></select>
+            </div>
+            <div class="control-item-box">
+              <label for="ov_forceQrPause">إيقاف كل رموز QR</label>
+              <select class="form-control" id="ov_forceQrPause"><option value="inherit">حسب الباقة</option><option value="true">إيقاف إجباري</option><option value="false">عدم الإيقاف</option></select>
+            </div>
+            <div class="control-item-box">
+              <label for="ov_referralEnabled">نظام كود الإحالة</label>
+              <select class="form-control" id="ov_referralEnabled"><option value="inherit">حسب الباقة (مفعّل)</option><option value="true">تفعيل إجباري</option><option value="false">قفل إجباري</option></select>
+            </div>
+          </div>
+
+          <div style="display: flex; gap: 10px; margin-bottom: 20px;">
+            <button type="submit" class="btn btn-primary btn-sm" id="ctrlSaveBtn" style="flex: 1;"><i data-lucide="save"></i><span>حفظ التحكمات والصلاحيات</span></button>
+            <button type="button" class="btn btn-outline btn-sm" onclick="closeUserControlsModal()">إغلاق</button>
+          </div>
+        </form>
+
+        <div style="border-top: 1px solid var(--card-border); padding-top: 16px; margin-bottom: 18px;">
+          <h4 style="font-size: 14px; font-weight: 700; margin-bottom: 10px;">رموز الـ QR الخاصة بالحساب (بما فيها المحذوفة ناعماً)</h4>
+          <div id="ctrlItemsList" style="display: flex; flex-direction: column; gap: 8px;"></div>
+        </div>
+
+        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 14px; border-top: 1px solid var(--card-border); padding-top: 16px;">
+          <div>
+            <h4 style="font-size: 13.5px; font-weight: 700; margin-bottom: 8px;">آخر عمليات الطباعة</h4>
+            <div id="ctrlPrintLogs" style="display: flex; flex-direction: column; gap: 6px; font-size: 12px;"></div>
+          </div>
+          <div>
+            <h4 style="font-size: 13.5px; font-weight: 700; margin-bottom: 8px;">سجل التدقيق الإداري</h4>
+            <div id="ctrlAuditLogs" style="display: flex; flex-direction: column; gap: 6px; font-size: 12px;"></div>
+          </div>
+        </div>
+      </div>
     </div>
   </div>
 

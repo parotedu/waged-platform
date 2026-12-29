@@ -47,7 +47,7 @@
           <img src="logo.svg" alt="Waged">
         </div>
         <h2 style="font-size: 22px; font-weight: 700;">مرحباً بك في واجد</h2>
-        <p style="color: var(--text-muted); font-size: 13.5px; margin-top: 4px;">إدارة رموز الـ QR والتواصل الفوري المشفر</p>
+        <p style="color: var(--text-muted); font-size: 13px; margin-top: 4px;">كل حساب جديد يحصل على <strong>15 يوماً مجاناً</strong> على باقة الأعمال</p>
       </div>
 
       <div class="auth-tabs">
@@ -92,7 +92,15 @@
             <button type="button" class="pass-toggle" onclick="togglePass('signupPassword', this)"><i data-lucide="eye"></i></button>
           </div>
         </div>
-        <button type="submit" class="btn btn-primary" style="width: 100%; padding: 12px;" id="signupBtn">إنشاء الحساب</button>
+        <div class="form-group">
+          <label class="form-label">كود الإحالة أو الخصم (اختياري)</label>
+          <div style="display: flex; gap: 8px;">
+            <input type="text" class="form-control mono" id="signupRefCode" placeholder="مثال: WGD-ABC123 أو PAROT20" style="text-transform: uppercase;">
+            <button type="button" class="btn btn-outline btn-sm" id="checkRefBtn" onclick="validateSignupRef()" style="white-space: nowrap;">تحقق</button>
+          </div>
+          <div id="refStatusMsg" style="font-size: 12px; margin-top: 5px; display: none;"></div>
+        </div>
+        <button type="submit" class="btn btn-primary" style="width: 100%; padding: 12px;" id="signupBtn">إنشاء الحساب وتفعيل 15 يوم مجاناً</button>
       </form>
     </div>
   </main>
@@ -138,6 +146,32 @@
     }
 
     if (params.get('tab') === 'signup') switchTab('signup');
+    const urlRef = params.get('ref');
+    if (urlRef) {
+      switchTab('signup');
+      document.getElementById('signupRefCode').value = urlRef.toUpperCase();
+      setTimeout(validateSignupRef, 200);
+    }
+
+    async function validateSignupRef() {
+      const code = document.getElementById('signupRefCode').value.trim().toUpperCase();
+      const msgEl = document.getElementById('refStatusMsg');
+      if (!code) { msgEl.style.display = 'none'; return; }
+      msgEl.style.display = 'block';
+      msgEl.style.color = 'var(--text-muted)';
+      msgEl.textContent = 'جاري التحقق من الكود...';
+      try {
+        const res = await window.wagedApi('referral_validate', { code });
+        msgEl.style.color = 'var(--accent)';
+        const parts = [];
+        if (res.discountPercent > 0) parts.push(`خصم ${res.discountPercent}% على أول اشتراك`);
+        if (res.refereeBonusDays > 0) parts.push(`+${res.refereeBonusDays} أيام إضافية على التجربة`);
+        msgEl.textContent = `كود صالح: ${parts.join(' + ') || 'تم التفعيل'}`;
+      } catch (err) {
+        msgEl.style.color = 'var(--danger)';
+        msgEl.textContent = err.message || 'كود غير صالح';
+      }
+    }
 
     async function handleLogin(e) {
       e.preventDefault();
@@ -171,7 +205,8 @@
           name: document.getElementById('signupName').value.trim(),
           email: document.getElementById('signupEmail').value.trim(),
           phone: document.getElementById('signupPhone').value.trim(),
-          password: document.getElementById('signupPassword').value
+          password: document.getElementById('signupPassword').value,
+          referralCode: document.getElementById('signupRefCode').value.trim().toUpperCase()
         });
         window.setWagedToken(data.token);
         window.location.href = getPostAuthUrl();
@@ -179,7 +214,7 @@
         showError(err.message);
       } finally {
         btn.disabled = false;
-        btn.textContent = 'إنشاء الحساب';
+        btn.textContent = 'إنشاء الحساب وتفعيل 15 يوم مجاناً';
       }
     }
   </script>

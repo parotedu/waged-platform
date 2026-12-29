@@ -20,17 +20,23 @@
         <img src="logo.svg" alt="Waged" width="32" height="32">
         <div>
           <h2 style="font-size: 17px; font-weight: 700; margin: 0 0 2px;">استوديو طباعة ملصقات واجد</h2>
-          <p style="color: #64748b; font-size: 12.5px; margin: 0;">صمّم واطبع ملصقك بدقة عالية</p>
+          <p style="color: #64748b; font-size: 12.5px; margin: 0;">الطباعة متاحة حصرياً من داخل المنصة — يتم احتساب الرصيد عند كل طباعة</p>
         </div>
       </div>
-      <div style="display: flex; gap: 10px; align-items: center;">
-        <button onclick="window.print()" style="background: #2563eb; color: #fff; border: none; padding: 10px 18px; border-radius: 10px; font-weight: 600; font-family: inherit; cursor: pointer; font-size: 13.5px; display: inline-flex; align-items: center; gap: 7px;">
+      <div style="display: flex; gap: 10px; align-items: center; flex-wrap: wrap;">
+        <span id="printQuotaPill" class="quota-pill" style="display: none;"></span>
+        <button id="authorizedPrintBtn" onclick="authorizeAndPrint()" style="background: #2563eb; color: #fff; border: none; padding: 10px 18px; border-radius: 10px; font-weight: 600; font-family: inherit; cursor: pointer; font-size: 13.5px; display: inline-flex; align-items: center; gap: 7px;">
           <i data-lucide="printer"></i><span>طباعة / حفظ PDF</span>
         </button>
         <a href="dashboard.html" style="color: #334155; font-size: 13px; font-weight: 600; text-decoration: none; padding: 9px 14px; border: 1px solid #cbd5e1; border-radius: 10px; display: inline-flex; align-items: center; gap: 6px; background: #fff;">
           <i data-lucide="arrow-right"></i><span>لوحة التحكم</span>
         </a>
       </div>
+    </div>
+
+    <div id="printLockBanner" style="display: none; background: #fffbeb; border: 1px solid #fde68a; color: #92400e; padding: 10px 14px; border-radius: 10px; font-size: 12.5px; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap;">
+      <span id="printLockBannerText"></span>
+      <a href="dashboard.html?tab=billing" style="background: #d97706; color: #fff; text-decoration: none; padding: 6px 12px; border-radius: 8px; font-weight: 700; font-size: 12px;">ترقية الباقة الآن</a>
     </div>
 
     <div class="controls-grid">
@@ -47,18 +53,18 @@
         <label>لون التصميم</label>
         <select id="stickerTheme" onchange="renderStickers()">
           <option value="blue">أزرق واجد الكلاسيكي</option>
-          <option value="dark">أسود رسمي</option>
-          <option value="amber">تحذيري (أصفر / أسود)</option>
-          <option value="emerald">أخضر أمان</option>
+          <option value="dark">أسود رسمي (Pro)</option>
+          <option value="amber">تحذيري (أصفر / أسود) (Pro)</option>
+          <option value="emerald">أخضر أمان (Pro)</option>
         </select>
       </div>
       <div class="control-field">
         <label>عدد الملصقات في الصفحة</label>
         <select id="sheetCount" onchange="renderStickers()">
           <option value="1">ملصق واحد (1x)</option>
-          <option value="2">ملصقان (2x)</option>
-          <option value="4" selected>4 ملصقات (2x2)</option>
-          <option value="6">6 ملصقات (3x2)</option>
+          <option value="2">ملصقان (2x) (Pro)</option>
+          <option value="4" selected>4 ملصقات (2x2) (Pro)</option>
+          <option value="6">6 ملصقات (3x2) (Business)</option>
         </select>
       </div>
       <div class="control-field">
@@ -71,33 +77,122 @@
     </div>
   </div>
 
-  <div class="sheet-container" id="sheetContainer">
-    <div style="text-align: center; padding: 50px; color: #64748b; grid-column: 1/-1;">جاري تحضير استوديو الطباعة...</div>
+  <div class="print-unauthorized-msg">
+    يجب الضغط على زر «طباعة / حفظ PDF» داخل منصة واجد لطباعة الملصق بشكل رسمي.
+  </div>
+
+  <div class="sheet-container" id="sheetContainer" oncontextmenu="return false;">
+    <div style="text-align: center; padding: 50px; color: #64748b; grid-column: 1/-1;">جاري التحقق من صلاحية الطباعة...</div>
   </div>
 
   <script>
     let itemData = null;
+    let entitlements = null;
     let qrDataUrl = '';
     const params = new URLSearchParams(window.location.search);
     const code = params.get('code');
 
     document.addEventListener('DOMContentLoaded', () => { if (window.lucide) window.lucide.createIcons(); });
+    window.addEventListener('afterprint', () => { document.body.classList.remove('waged-print-authorized'); });
 
     async function loadItemData() {
       if (!code) {
         document.getElementById('sheetContainer').innerHTML = '<div style="color: #dc2626; text-align: center; grid-column: 1/-1;">رمز الكود غير محدد في الرابط</div>';
         return;
       }
+      if (!window.getWagedToken()) {
+        document.getElementById('sheetContainer').innerHTML = '<div style="color: #dc2626; text-align: center; font-weight: 700; grid-column: 1/-1;">يرجى تسجيل الدخول أولاً — الطباعة متاحة لمالك الرمز فقط من داخل منصة واجد.<br><a href="login.html" style="display:inline-block;margin-top:12px;color:#2563eb;text-decoration:underline;">تسجيل الدخول</a></div>';
+        document.getElementById('authorizedPrintBtn').disabled = true;
+        return;
+      }
       try {
-        itemData = await window.wagedApi('scan_info', { code });
-        const scanUrl = new URL(`scan.html?code=${encodeURIComponent(code)}`, window.location.href).href;
-        qrDataUrl = await window.generateQrDataUrl(scanUrl, 360);
+        const res = await window.wagedApi('print_prepare', { code });
+        itemData = res.item;
+        entitlements = res.entitlements;
+        qrDataUrl = await window.generateQrDataUrl(itemData.scanUrl, 360);
 
         const catMap = { car: 'car', laptop: 'device', bag: 'bag', keys: 'mini', pet: 'mini' };
         if (catMap[itemData.category]) document.getElementById('stickerType').value = catMap[itemData.category];
+
+        applyPlanLocks();
+        updateQuotaUI();
         renderStickers();
       } catch (err) {
+        document.getElementById('authorizedPrintBtn').disabled = true;
         document.getElementById('sheetContainer').innerHTML = `<div style="color: #dc2626; text-align: center; font-weight: 700; grid-column: 1/-1;">${escapeHtml(err.message)}</div>`;
+      }
+    }
+
+    function applyPlanLocks() {
+      if (!entitlements) return;
+      const themeSel = document.getElementById('stickerTheme');
+      const countSel = document.getElementById('sheetCount');
+      const banner = document.getElementById('printLockBanner');
+      const bannerText = document.getElementById('printLockBannerText');
+
+      if (!entitlements.printStudioPro) {
+        themeSel.value = 'blue';
+        Array.from(themeSel.options).forEach(opt => { if (opt.value !== 'blue') opt.disabled = true; });
+        countSel.value = '1';
+        Array.from(countSel.options).forEach(opt => { if (Number(opt.value) > 1) opt.disabled = true; });
+        banner.style.display = 'flex';
+        bannerText.textContent = `باقتك الحالية (المجانية) تتيح قالب واحد ولون واحد وبحد أقصى ${entitlements.maxPrints} طبعات. رقِّ باقتك لفتح كل الألوان والطباعة المجمّعة غير المحدودة.`;
+      } else if (!entitlements.batchPrint) {
+        Array.from(countSel.options).forEach(opt => { if (Number(opt.value) === 6) opt.disabled = true; });
+        if (Number(countSel.value) === 6) countSel.value = '4';
+      }
+    }
+
+    function updateQuotaUI() {
+      const pill = document.getElementById('printQuotaPill');
+      const btn = document.getElementById('authorizedPrintBtn');
+      if (!entitlements) return;
+      pill.style.display = 'inline-flex';
+      if (entitlements.unlimitedPrints) {
+        pill.className = 'quota-pill';
+        pill.innerHTML = '<i data-lucide="infinity"></i><span>طباعة غير محدودة</span>';
+        btn.disabled = false;
+      } else {
+        const rem = entitlements.printsRemaining;
+        pill.className = rem <= 0 ? 'quota-pill danger' : 'quota-pill';
+        pill.innerHTML = `<i data-lucide="${rem <= 0 ? 'lock' : 'printer'}"></i><span>متبقي ${rem} من ${entitlements.maxPrints} طبعات</span>`;
+        if (rem <= 0) {
+          btn.disabled = true;
+          btn.style.opacity = '0.55';
+          const banner = document.getElementById('printLockBanner');
+          banner.style.display = 'flex';
+          document.getElementById('printLockBannerText').textContent = `استنفدت حد الطباعة للخطة المجانية (${entitlements.maxPrints} طبعات). قم بالترقية للطباعة غير المحدودة.`;
+        }
+      }
+      if (window.lucide) window.lucide.createIcons({ root: pill });
+    }
+
+    async function authorizeAndPrint() {
+      if (!itemData) return;
+      const btn = document.getElementById('authorizedPrintBtn');
+      btn.disabled = true;
+      try {
+        const res = await window.wagedApi('print_commit', {
+          code,
+          stickerType: document.getElementById('stickerType').value,
+          stickerTheme: document.getElementById('stickerTheme').value,
+          sheetCount: Number(document.getElementById('sheetCount').value)
+        });
+        entitlements.printsUsed = res.printsUsed;
+        entitlements.printsRemaining = res.printsRemaining;
+        entitlements.maxPrints = res.maxPrints;
+        entitlements.unlimitedPrints = res.unlimitedPrints;
+        updateQuotaUI();
+
+        document.body.classList.add('waged-print-authorized');
+        window.print();
+        setTimeout(() => document.body.classList.remove('waged-print-authorized'), 1200);
+      } catch (err) {
+        alert(err.message || 'تعذر تنفيذ الطباعة');
+      } finally {
+        if (entitlements && (entitlements.unlimitedPrints || entitlements.printsRemaining > 0)) {
+          btn.disabled = false;
+        }
       }
     }
 
@@ -115,16 +210,17 @@
       else if (type === 'device') { tagTitle = 'جهاز محمي'; tagIcon = 'laptop'; instruction = 'إذا عثرت على هذا الجهاز، نرجو مسح الرمز<br><strong>لمراسلة المالك وإرسال الموقع لتسليمه</strong>'; subnote = 'تواصل آمن ومشفر بالكامل عبر منصة واجد'; }
       else if (type === 'bag') { tagTitle = 'بطاقة أمتعة'; tagIcon = 'briefcase'; instruction = 'حقيبة / مقتنيات شخصية محمية<br><strong>امسح الرمز للتواصل الفوري مع المالك</strong>'; subnote = 'لا يتم مشاركة أي بيانات شخصية عند المسح'; }
 
+      const safeQr = window.safeQrDataUrl(qrDataUrl);
       let html = '';
       for (let i = 0; i < count; i++) {
         html += `
-          <div class="sticker-card theme-${theme} ${type === 'mini' ? 'layout-mini' : ''}">
+          <div class="sticker-card theme-${escapeHtml(theme)} ${type === 'mini' ? 'layout-mini' : ''}">
             <div class="sticker-top-bar">
               <div class="sticker-brand"><img src="logo.svg" alt="Waged" width="22" height="22"><span>واجد</span><small style="font-size: 10px; opacity: 0.78; font-family: Inter, sans-serif;">WAGED</small></div>
               <div class="sticker-tag"><i data-lucide="${tagIcon}"></i><span>${tagTitle}</span></div>
             </div>
             ${showName ? `<div class="sticker-item-name">${escapeHtml(itemData.name)}</div>` : ''}
-            <div class="sticker-qr-frame"><img src="${qrDataUrl}" alt="Waged QR Code"></div>
+            <div class="sticker-qr-frame"><img src="${safeQr}" alt="Waged QR Code" draggable="false" oncontextmenu="return false"></div>
             <div class="sticker-instruction">${instruction}</div>
             <div class="sticker-subnote">${subnote}</div>
             <div class="sticker-footer"><span><i data-lucide="shield-check" style="width:12px;height:12px;"></i> خصوصية 100%</span><span style="font-family: Inter, sans-serif;">${escapeHtml(window.location.host)}</span></div>

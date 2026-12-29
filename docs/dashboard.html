@@ -44,32 +44,45 @@
           <h1 style="font-size: 25px; font-weight: 700;">لوحة التحكم</h1>
           <span id="tgConnectedPill" style="display: none;"></span>
         </div>
-        <p style="color: var(--text-muted); font-size: 13.5px;">أنشئ رموزك واطبعها وتابع المحادثات بسهولة</p>
+        <p style="color: var(--text-muted); font-size: 13.5px;">أنشئ رموزك واطبعها من المنصة وتابع المحادثات بسهولة</p>
       </div>
-      <button class="btn btn-primary" onclick="openCreateModal()">
+      <button class="btn btn-primary" id="createQrHeroBtn" onclick="openCreateModal()">
         <i data-lucide="plus"></i><span>إنشاء رمز QR جديد</span>
+      </button>
+    </div>
+
+    <div class="trial-strip" id="trialAlertBanner" style="display: none;">
+      <div style="display: flex; align-items: center; gap: 12px;">
+        <div class="stat-icon" style="background: #ffffff; color: var(--primary);"><i data-lucide="gift"></i></div>
+        <div>
+          <strong style="font-size: 14px; color: var(--primary);">فترتك التجريبية المجانية على باقة الأعمال مفعّلة!</strong>
+          <div style="font-size: 12.5px; color: var(--text-secondary);" id="trialAlertText"></div>
+        </div>
+      </div>
+      <button type="button" class="btn btn-primary btn-sm" onclick="showDashboardTab('billing')">
+        <i data-lucide="credit-card"></i><span>الباقات والترقية</span>
       </button>
     </div>
 
     <div class="tg-strip" id="expiredAlertBanner" style="display: none; background: var(--danger-light); border-color: #fecaca;">
       <div style="display: flex; align-items: center; gap: 12px;">
-        <div class="stat-icon" style="background: #ffffff; color: var(--danger);"><i data-lucide="alert-triangle"></i></div>
+        <div class="stat-icon" style="background: #ffffff; color: var(--danger);"><i data-lucide="lock"></i></div>
         <div>
-          <strong style="font-size: 14px; color: var(--danger);">انتهت مدة اشتراكك وتم قفل المزايا المدفوعة</strong>
+          <strong style="font-size: 14px; color: var(--danger);">انتهت الفترة التجريبية / الاشتراك — رموز QR موقوفة مؤقتاً</strong>
           <div style="font-size: 12.5px; color: var(--text-secondary);" id="expiredAlertText"></div>
         </div>
       </div>
       <button type="button" class="btn btn-danger btn-sm" onclick="showDashboardTab('billing')">
-        <i data-lucide="credit-card"></i><span>تجديد الاشتراك الآن</span>
+        <i data-lucide="credit-card"></i><span>تفعيل الاشتراك الآن</span>
       </button>
     </div>
 
     <div class="tg-strip" id="telegramBanner" style="display: none;">
       <div style="display: flex; align-items: center; gap: 12px;">
-        <div class="stat-icon" style="background: #ffffff; color: var(--primary);"><i data-lucide="send"></i></div>
+        <div class="stat-icon" style="background: #ffffff; color: var(--primary);" id="tgBannerIcon"><i data-lucide="send"></i></div>
         <div>
-          <strong style="font-size: 14px;">اربط تليجرام لاستقبال التنبيهات الفورية</strong>
-          <div style="font-size: 12.5px; color: var(--text-muted);">يصلك إشعار مباشر برابط الخريطة بمجرد أن يمسح أي شخص رمزك.</div>
+          <strong style="font-size: 14px;" id="tgBannerTitle">اربط بوت تليجرام لاستقبال التنبيهات الفورية</strong>
+          <div style="font-size: 12.5px; color: var(--text-muted);" id="tgBannerDesc">اضغط Start في البوت واحصل على كود الربط السريع وألصقه هنا.</div>
         </div>
       </div>
       <div id="tgActionContainer" style="display: flex; gap: 8px; flex-wrap: wrap;"></div>
@@ -77,8 +90,12 @@
 
     <div class="stats-row">
       <div class="stat-chip">
-        <div><div class="stat-label">رموز الـ QR</div><div class="stat-value" id="statItems">0 / 2</div></div>
+        <div><div class="stat-label">رموز QR النشطة</div><div class="stat-value" id="statItems">0 / 0</div></div>
         <div class="stat-icon"><i data-lucide="qr-code"></i></div>
+      </div>
+      <div class="stat-chip">
+        <div><div class="stat-label">رصيد الطباعة</div><div class="stat-value" id="statPrints">0</div></div>
+        <div class="stat-icon"><i data-lucide="printer"></i></div>
       </div>
       <div class="stat-chip">
         <div><div class="stat-label">مرات المسح</div><div class="stat-value" id="statScans">0</div></div>
@@ -93,6 +110,7 @@
     <div class="segmented-tabs">
       <button type="button" class="seg-btn active" id="tabItemsBtn" onclick="showDashboardTab('items')"><i data-lucide="qr-code"></i><span>أغراضي ورموزي</span></button>
       <button type="button" class="seg-btn" id="tabInboxBtn" onclick="showDashboardTab('inbox')"><i data-lucide="message-square"></i><span>المحادثات (<span id="inboxBadge">0</span>)</span></button>
+      <button type="button" class="seg-btn" id="tabReferralsBtn" onclick="showDashboardTab('referrals')"><i data-lucide="gift"></i><span>الإحالات</span></button>
       <button type="button" class="seg-btn" id="tabBillingBtn" onclick="showDashboardTab('billing')"><i data-lucide="credit-card"></i><span>الاشتراك</span></button>
       <button type="button" class="seg-btn" id="tabSettingsBtn" onclick="showDashboardTab('settings')"><i data-lucide="settings"></i><span>الإعدادات</span></button>
     </div>
@@ -124,13 +142,56 @@
       </div>
     </div>
 
+    <div id="referralsSection" style="display: none;">
+      <div class="card" style="margin-bottom: 18px;">
+        <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 14px; flex-wrap: wrap; margin-bottom: 16px;">
+          <div>
+            <h2 style="font-size: 20px; font-weight: 700; display: flex; align-items: center; gap: 8px;">
+              <i data-lucide="gift" style="color: var(--primary);"></i>
+              <span>شارك واجد واكسب أيام اشتراك مجانية</span>
+            </h2>
+            <p style="font-size: 13px; color: var(--text-muted); margin-top: 4px;" id="refProgramDesc">
+              صديقك يحصل على خصم على أول اشتراك وأيام إضافية في التجربة، وأنت تحصل على <strong>10 أيام مجانية</strong> فور اعتماد أول اشتراك مدفوع له.
+            </p>
+          </div>
+          <span class="badge badge-success" id="refBonusBadge">+10 أيام لكل مشترك</span>
+        </div>
+
+        <div id="ownDiscountBanner" style="display: none; background: var(--accent-light); border: 1px solid #a7f3d0; color: #065f46; padding: 11px 14px; border-radius: var(--radius-sm); font-size: 13px; margin-bottom: 16px;"></div>
+
+        <div class="ref-code-box">
+          <div>
+            <div style="font-size: 12px; color: var(--text-muted); margin-bottom: 4px;">كود الإحالة الشخصي الخاص بك</div>
+            <strong class="mono" id="myReferralCode" style="font-size: 22px; color: var(--primary); letter-spacing: 1px;">---</strong>
+          </div>
+          <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+            <button type="button" class="btn btn-primary btn-sm" onclick="copyMyReferralCode()"><i data-lucide="copy"></i><span>نسخ الكود</span></button>
+            <button type="button" class="btn btn-outline btn-sm" onclick="copyMyReferralLink()"><i data-lucide="external-link"></i><span>نسخ رابط الدعوة</span></button>
+            <a id="refWhatsappShareBtn" href="#" target="_blank" rel="noopener noreferrer" class="btn btn-soft btn-sm"><i data-lucide="send"></i><span>مشاركة واتساب</span></a>
+          </div>
+        </div>
+      </div>
+
+      <div class="stats-row" style="grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));">
+        <div class="stat-chip"><div><div class="stat-label">تسجيلات بكودك</div><div class="stat-value" id="refStatSignups">0</div></div><div class="stat-icon"><i data-lucide="user"></i></div></div>
+        <div class="stat-chip"><div><div class="stat-label">قيد التحويل</div><div class="stat-value" id="refStatPending">0</div></div><div class="stat-icon" style="color: var(--warning);"><i data-lucide="clock"></i></div></div>
+        <div class="stat-chip"><div><div class="stat-label">اشتراكات مكتملة</div><div class="stat-value" id="refStatRewarded">0</div></div><div class="stat-icon" style="color: var(--accent);"><i data-lucide="check-circle-2"></i></div></div>
+        <div class="stat-chip"><div><div class="stat-label">أيام مجانية مكتسبة</div><div class="stat-value" id="refStatDays">0</div></div><div class="stat-icon" style="color: var(--primary);"><i data-lucide="gift"></i></div></div>
+      </div>
+
+      <div class="card">
+        <h3 style="font-size: 16px; font-weight: 700; margin-bottom: 12px;">سجل الإحالات</h3>
+        <div id="refHistoryList" style="font-size: 13px; color: var(--text-muted);">لم يتم استخدام كودك بعد. شاركه مع أصدقائك لتربح أياماً مجانية!</div>
+      </div>
+    </div>
+
     <div id="billingSection" style="display: none;">
       <div id="pendingPaymentBanner" class="tg-strip" style="display: none; background: var(--warning-light); border-color: #fde68a;"></div>
       <div class="card" style="margin-bottom: 20px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 14px;">
         <div>
           <span class="badge badge-success" style="margin-bottom: 6px;">باقتك الحالية</span>
           <h2 style="font-size: 21px; font-weight: 700;" id="billingCurrentPlanName">الباقة المجانية</h2>
-          <p style="color: var(--text-muted); font-size: 13px;" id="billingUsageText">الاستخدام: 0 من 2 رموز</p>
+          <p style="color: var(--text-muted); font-size: 13px;" id="billingUsageText">الاستخدام: 0 رموز</p>
         </div>
         <div style="display: flex; gap: 10px; align-items: center; flex-wrap: wrap;">
           <select id="billingCycleSelect" class="form-control" style="width: auto;" onchange="renderBillingPlans()">
@@ -166,9 +227,12 @@
             <button type="submit" class="btn btn-outline btn-sm">تحديث كلمة المرور</button>
           </form>
         </div>
-        <div class="card">
-          <h3 style="font-size: 16.5px; font-weight: 700; margin-bottom: 10px; display: flex; align-items: center; gap: 8px;"><i data-lucide="send"></i><span>إعدادات تليجرام</span></h3>
-          <p style="font-size: 13px; color: var(--text-muted); margin-bottom: 14px;" id="settingsTgInfo">أدر إعدادات التنبيهات الفورية.</p>
+        <div class="card" id="settingsTgCard">
+          <h3 style="font-size: 16.5px; font-weight: 700; margin-bottom: 10px; display: flex; align-items: center; gap: 8px; justify-content: space-between;">
+            <span style="display: inline-flex; align-items: center; gap: 8px;"><i data-lucide="send"></i><span>بوت تليجرام</span></span>
+            <span id="settingsTgLockBadge" class="locked-badge" style="display: none;"><i data-lucide="lock" style="width: 12px; height: 12px;"></i><span>ميزة مدفوعة</span></span>
+          </h3>
+          <p style="font-size: 13px; color: var(--text-muted); margin-bottom: 14px;" id="settingsTgInfo">أدر إعدادات التنبيهات الفورية عبر كود البوت.</p>
           <div style="display: flex; gap: 8px; flex-wrap: wrap;" id="settingsTgActions"></div>
         </div>
       </div>
@@ -206,21 +270,31 @@
     </div>
   </div>
 
-  <!-- Telegram Modal -->
+  <!-- Secure Telegram BotFather Code-Link Modal -->
   <div class="modal-overlay" id="tgModal">
     <div class="modal">
       <div class="modal-header">
-        <h3 style="font-size: 17.5px; font-weight: 700;">ربط إشعارات تليجرام</h3>
+        <h3 style="font-size: 17.5px; font-weight: 700;">ربط بوت تليجرام بكود آمن</h3>
         <button class="modal-close" onclick="closeTgModal()"><i data-lucide="x"></i></button>
       </div>
-      <div id="tgAutoBox" style="display: none; margin-bottom: 18px; padding: 14px; border-radius: 12px; background: var(--primary-light); border: 1px solid var(--primary-border);">
-        <div style="font-weight: 700; font-size: 14px; margin-bottom: 6px;">الربط التلقائي بضغطة واحدة</div>
-        <a id="tgDeepLinkBtn" href="#" target="_blank" rel="noopener" class="btn btn-primary btn-sm" style="width: 100%;"><i data-lucide="send"></i><span>فتح بوت واجد والربط التلقائي</span></a>
+      <div style="background: var(--bg-subtle); border: 1px solid var(--card-border); border-radius: 12px; padding: 14px; margin-bottom: 16px; font-size: 13px; line-height: 1.75;">
+        <div style="font-weight: 700; margin-bottom: 6px;">خطوات الربط السريع:</div>
+        <div>1. افتح بوت منصة واجد على تليجرام واضغط <strong>Start</strong>.</div>
+        <div>2. سيرسل لك البوت كوداً صالحاً لمدة <strong>10 دقائق</strong> (مثل <code class="mono">WGD-XXXX-XXXX</code>).</div>
+        <div>3. الصق الكود بالأسفل ليتم ربط البوت بحسابك فوراً بأمان تام.</div>
+        <a id="tgOpenBotBtn" href="#" target="_blank" rel="noopener noreferrer" class="btn btn-soft btn-sm" style="width: 100%; margin-top: 10px; display: none;">
+          <i data-lucide="send"></i><span>فتح بوت واجد على تليجرام</span>
+        </a>
       </div>
-      <div style="font-size: 13px; color: var(--text-secondary); margin-bottom: 14px;">أدخل معرفك الرقمي من بوت <a href="https://t.me/userinfobot" target="_blank" rel="noopener" style="color: var(--primary); text-decoration: underline;">@userinfobot</a>:</div>
-      <form onsubmit="handleSaveTgChatId(event)">
-        <div class="form-group"><label class="form-label">Telegram Chat ID</label><input type="text" class="form-control" id="tgChatIdInput" required placeholder="مثال: 123456789"></div>
-        <div style="display: flex; gap: 10px;"><button type="submit" class="btn btn-primary btn-sm" style="flex: 1;">حفظ والربط</button><button type="button" class="btn btn-outline btn-sm" onclick="closeTgModal()">إلغاء</button></div>
+      <form onsubmit="handleLinkTgCode(event)">
+        <div class="form-group">
+          <label class="form-label">كود الربط من البوت</label>
+          <input type="text" class="form-control mono" id="tgLinkCodeInput" required placeholder="WGD-XXXX-XXXX" style="text-transform: uppercase; text-align: center; font-size: 16px; letter-spacing: 1px;">
+        </div>
+        <div style="display: flex; gap: 10px;">
+          <button type="submit" class="btn btn-primary btn-sm" id="tgLinkSubmitBtn" style="flex: 1;">تأكيد الربط</button>
+          <button type="button" class="btn btn-outline btn-sm" onclick="closeTgModal()">إلغاء</button>
+        </div>
       </form>
     </div>
   </div>
@@ -234,6 +308,7 @@
       </div>
       <div style="background: var(--bg-subtle); border: 1px solid var(--card-border); border-radius: var(--radius-md); padding: 14px; margin-bottom: 16px;">
         <div style="display: flex; justify-content: space-between; font-size: 13.5px; margin-bottom: 6px;"><span style="color: var(--text-muted);">الباقة:</span><strong id="ipPlanName">-</strong></div>
+        <div style="display: flex; justify-content: space-between; font-size: 13.5px; margin-bottom: 6px;" id="ipDiscountRow"><span style="color: var(--accent);">خصم الإحالة:</span><strong id="ipDiscountVal" style="color: var(--accent);">-</strong></div>
         <div style="display: flex; justify-content: space-between; font-size: 13.5px; margin-bottom: 10px;"><span style="color: var(--text-muted);">المبلغ المطلوب:</span><strong id="ipAmount" style="color: var(--primary); font-size: 16px;">-</strong></div>
         <div style="padding-top: 10px; border-top: 1px solid var(--card-border);">
           <div style="font-size: 12px; color: var(--text-muted); margin-bottom: 6px;">رقم إنستا باي للتحويل عليه:</div>
@@ -243,9 +318,16 @@
           </div>
         </div>
       </div>
-      <div style="font-size: 12.5px; color: var(--text-secondary); margin-bottom: 14px;">بعد تحويل المبلغ عبر InstaPay، أدخل بيانات التحويل أدناه. سيتم التأكد وتفعيل حسابك خلال <strong>24 ساعة</strong>.</div>
       <form onsubmit="handleSubmitInstapay(event)">
         <input type="hidden" id="ipPlanId" value=""><input type="hidden" id="ipBillingCycle" value="monthly">
+        <div class="form-group" id="ipRefInputGroup">
+          <label class="form-label">كود خصم أو إحالة (اختياري)</label>
+          <div style="display: flex; gap: 8px;">
+            <input type="text" class="form-control mono" id="ipReferralCode" placeholder="WGD-XXXXXX" style="text-transform: uppercase;">
+            <button type="button" class="btn btn-outline btn-sm" onclick="applyIpReferral()">تطبيق</button>
+          </div>
+          <div id="ipRefMsg" style="font-size: 12px; margin-top: 4px; display: none;"></div>
+        </div>
         <div class="form-group"><label class="form-label">رقم الهاتف أو حساب إنستا باي المحول منه</label><input type="text" class="form-control" id="ipSenderAccount" required placeholder="مثال: 010xxxxxxxx أو name@instapay"></div>
         <div class="form-group"><label class="form-label">ملاحظات التحويل (اختياري)</label><input type="text" class="form-control" id="ipReferenceNote"></div>
         <div style="display: flex; gap: 10px;"><button type="submit" class="btn btn-primary" id="ipSubmitBtn" style="flex: 1;"><i data-lucide="send"></i><span>إرسال إشعار التحويل</span></button><button type="button" class="btn btn-outline" onclick="closeInstapayModal()">إلغاء</button></div>

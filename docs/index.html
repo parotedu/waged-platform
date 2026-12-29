@@ -41,8 +41,8 @@
     <div class="container hero-grid">
       <div>
         <span class="badge badge-primary" style="margin-bottom: 10px;">
-          <i data-lucide="shield-check"></i>
-          <span>خصوصية كاملة بدون كشف رقم هاتفك</span>
+          <i data-lucide="gift"></i>
+          <span>15 يوماً تجريبياً مجاناً على باقة الأعمال — بدون بطاقة بنكية</span>
         </span>
         <h1 class="hero-title">
           تواصل فوري يحفظ خصوصيتك<br>
@@ -54,7 +54,7 @@
         <div style="display: flex; gap: 12px; flex-wrap: wrap;">
           <a href="login.html?tab=signup" class="btn btn-primary" style="padding: 12px 26px; font-size: 15px;">
             <i data-lucide="qr-code"></i>
-            <span>أنشئ رمزك الأول مجاناً</span>
+            <span>ابدأ تجربتك 15 يوماً مجاناً</span>
           </a>
           <a href="#steps" class="btn btn-outline" style="padding: 12px 22px; font-size: 15px;">
             <span>كيف يعمل؟</span>
@@ -174,9 +174,9 @@
 
   <script>
     let cachedPlans = [
-      { id: 'free', name: 'الباقة المجانية', badge: 'مجانية للأبد', priceMonthly: 0, priceYearly: 0, currency: 'ج.م', features: ['حتى رمزي QR نشطين', 'محادثة مشفرة ومجهولة', 'التقاط الموقع الجغرافي (GPS)', 'تنبيهات تليجرام الفورية'] },
-      { id: 'pro', name: 'الباقة الاحترافية', badge: 'الأكثر طلباً', priceMonthly: 49, priceYearly: 470, currency: 'ج.م', features: ['حتى 15 رمز QR للسيارات والمقتنيات', 'استوديو الطباعة المتقدم', 'وضع الطوارئ والمفقودات', 'سجل مواقع جغرافية موسّع'] },
-      { id: 'business', name: 'باقة الأعمال والأساطيل', badge: 'للشركات', priceMonthly: 199, priceYearly: 1900, currency: 'ج.م', features: ['رموز QR غير محدودة', 'جميع مميزات الباقة الاحترافية', 'طباعة مجمّعة حتى 6 ملصقات', 'أولوية قصوى ودعم فني'] }
+      { id: 'free', name: 'الباقة المجانية', badge: 'بعد التجربة', priceMonthly: 0, priceYearly: 0, currency: 'ج.م', features: ['طباعة QR من المنصة مرتين فقط', 'حفظ رموزك بأمان دون حذفها', 'استقبال الرسائل متوقف لحين الاشتراك'], lockedFeatures: ['بوت تليجرام الفوري', 'تفعيل رموز QR لاستقبال الرسائل', 'استوديو الطباعة المتقدم ووضع المفقودات'] },
+      { id: 'pro', name: 'الباقة الاحترافية', badge: 'الأكثر طلباً', priceMonthly: 49, priceYearly: 470, currency: 'ج.م', features: ['حتى 15 رمز QR نشط', 'طباعة غير محدودة من المنصة', 'ربط بوت تليجرام الفوري بكود آمن', 'وضع الطوارئ والمفقودات + كود إحالة شخصي'], lockedFeatures: ['رموز QR غير محدودة للشركات'] },
+      { id: 'business', name: 'باقة الأعمال والأساطيل', badge: 'تجربة 15 يوم مجاناً', priceMonthly: 199, priceYearly: 1900, currency: 'ج.م', features: ['رموز QR غير محدودة', 'طباعة مجمّعة حتى 6 ملصقات', 'بوت تليجرام + وضع المفقودات', 'أولوية قصوى ودعم فني مخصص'], lockedFeatures: [] }
     ];
     let landingCycle = 'monthly';
 
@@ -225,9 +225,14 @@
               <ul class="pricing-features">
                 ${plan.features.map(f => `<li><i data-lucide="check" style="color: var(--accent);"></i><span>${f}</span></li>`).join('')}
               </ul>
+              ${(plan.lockedFeatures && plan.lockedFeatures.length) ? `
+                <ul class="plan-locked-list">
+                  ${plan.lockedFeatures.map(f => `<li><i data-lucide="lock" style="color: var(--warning); width: 13px; height: 13px;"></i><span>${f}</span></li>`).join('')}
+                </ul>
+              ` : ''}
             </div>
             <a href="login.html?tab=signup&plan=${plan.id}" class="btn ${isPro ? 'btn-primary' : 'btn-outline'}" style="width: 100%; padding: 11px;">
-              ${price === 0 ? 'ابدأ مجاناً' : 'اشترك الآن'}
+              ${price === 0 ? 'ابدأ تجربتك (15 يوم Business)' : 'جرّب 15 يوماً ثم اشترك'}
             </a>
           </div>
         `;
